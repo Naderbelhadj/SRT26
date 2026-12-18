@@ -34,6 +34,13 @@ function imgSize(file) {
   }
   throw new Error('unknown image size: ' + file);
 }
+function video3d(slide, name, x = 0, y = 0, w = W, h = H) {
+  // looping 3D animation (MP4); the poster is the still frame shown before playback and in PDF exports
+  const mp4 = path.join(FIG, `${name}.mp4`), poster = path.join(FIG, `${name}_poster.png`);
+  if (!fs.existsSync(mp4)) return slide.addImage({ path: path.join(FIG, `${name}.jpg`), x, y, w, h });
+  slide.addMedia({ type: 'video', path: mp4, x, y, w, h, objectName: `anim3d ${name}`,
+                   cover: 'data:image/png;base64,' + fs.readFileSync(poster).toString('base64') });
+}
 function fitImage(slide, file, x, y, w, h, opts = {}) {
   const s = imgSize(file); const r = s.w / s.h;
   let iw = w, ih = w / r;
@@ -65,7 +72,7 @@ function section(num, title, sub, color, bg) {
   n++;
   const s = pres.addSlide();
   s.background = { color: '0B1A2E' };
-  s.addImage({ path: path.join(FIG, bg), x: 0, y: 0, w: W, h: H });
+  video3d(s, bg.replace(/\.jpg$/, ''));
   s.addShape(pres.shapes.OVAL, { x: 0.9, y: 2.55, w: 1.3, h: 1.3, fill: { color }, line: { color: C.white, width: 2 } });
   s.addText(num, { x: 0.9, y: 2.55, w: 1.3, h: 1.3, fontFace: HF, fontSize: 40, bold: true, color: C.white,
     align: 'center', valign: 'middle', margin: 0, isTextBox: true });
@@ -128,7 +135,7 @@ n++;
 {
   const s = pres.addSlide();
   s.background = { color: '0B1A2E' };
-  s.addImage({ path: path.join(FIG, '3d_hero.jpg'), x: 0, y: 0, w: W, h: H });
+  video3d(s, '3d_hero');
   const lm = imgSize(path.join(IMG, 'logo_manouba.png')), le = imgSize(path.join(IMG, 'logo_ensi.png'));
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.7, y: 0.45, w: 0.8 * lm.w / lm.h + 0.8 * le.w / le.h + 0.5, h: 1.0, rectRadius: 0.08, fill: { color: 'FFFFFF' }, line: { color: 'FFFFFF' } });
   s.addImage({ path: path.join(IMG, 'logo_manouba.png'), x: 0.8, y: 0.55, h: 0.8, w: 0.8 * lm.w / lm.h });
@@ -302,7 +309,7 @@ section('3', 'Tools and First Evidence', 'Graph neural networks, persistent homo
     const x = 0.8 + i * 3.97;
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 1.45, w: 3.75, h: 5.2, rectRadius: 0.08, fill: { color: C.light }, line: { color: C.light } });
     s.addText(c[0], { x: x + 0.2, y: 1.6, w: 3.35, h: 0.7, fontFace: HF, fontSize: 18, bold: true, color: c[3], margin: 0, valign: 'middle', isTextBox: true });
-    fitImage(s, path.join(FIG, c[1]), x + 0.2, 2.4, 3.35, 2.1);
+    video3d(s, c[1].replace(/\.jpg$/, ''), x + 0.2, 2.5, 3.35, 3.35 * 9 / 16);
     s.addText(c[2], { x: x + 0.2, y: 4.7, w: 3.35, h: 1.8, fontFace: BF, fontSize: 15, color: C.ink, margin: 0, valign: 'top', isTextBox: true });
   });
 }
@@ -613,7 +620,7 @@ n++;
 {
   const s = pres.addSlide();
   s.background = { color: '0B1A2E' };
-  s.addImage({ path: path.join(FIG, '3d_closing.jpg'), x: 0, y: 0, w: W, h: H });
+  video3d(s, '3d_closing');
   s.addText('Thank you', { x: 0.9, y: 0.9, w: 11.5, h: 1.0, fontFace: HF, fontSize: 44, bold: true, color: C.white, align: 'center', margin: 0, isTextBox: true });
   s.addText('Questions and discussion', { x: 0.9, y: 1.9, w: 11.5, h: 0.6, fontFace: HF, fontSize: 22, italic: true, color: 'F2C14E', align: 'center', margin: 0, isTextBox: true });
   s.addText('The five ICDR grades, from No DR to proliferative DR (real fundus images)', { x: 0.9, y: 6.0, w: 11.5, h: 0.4, fontFace: BF, fontSize: 13, color: C.ice, align: 'center', margin: 0, isTextBox: true });
