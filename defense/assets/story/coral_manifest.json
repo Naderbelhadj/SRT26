@@ -1,0 +1,74 @@
+[
+ {
+  "step": 0,
+  "kind": "tr",
+  "file": "coral_0_tr.mp4",
+  "ms": 3200
+ },
+ {
+  "step": 0,
+  "kind": "idle",
+  "file": "coral_0_idle.mp4",
+  "ms": 5000
+ },
+ {
+  "step": 1,
+  "kind": "tr",
+  "file": "coral_1_tr.mp4",
+  "ms": 3400
+ },
+ {
+  "step": 1,
+  "kind": "idle",
+  "file": "coral_1_idle.mp4",
+  "ms": 5000
+ },
+ {
+  "step": 2,
+  "kind": "tr",
+  "file": "coral_2_tr.mp4",
+  "ms": 3800
+ },
+ {
+  "step": 2,
+  "kind": "idle",
+  "file": "coral_2_idle.mp4",
+  "ms": 5000
+ },
+ {
+  "step": 3,
+  "kind": "tr",
+  "file": "coral_3_tr.mp4",
+  "ms": 3600
+ },
+ {
+  "step": 3,
+  "kind": "idle",
+  "file": "coral_3_idle.mp4",
+  "ms": 5000
+ },
+ {
+  "step": 4,
+  "kind": "tr",
+  "file": "coral_4_tr.mp4",
+  "ms": 4000
+ },
+ {
+  "step": 4,
+  "kind": "idle",
+  "file": "coral_4_idle.mp4",
+  "ms": 5000
+ },
+ {
+  "step": 5,
+  "kind": "tr",
+  "file": "coral_5_tr.mp4",
+  "ms": 3200
+ },
+ {
+  "step": 5,
+  "kind": "idle",
+  "file": "coral_5_idle.mp4",
+  "ms": 5000
+ }
+]

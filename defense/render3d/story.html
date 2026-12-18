@@ -12,6 +12,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { explainers } from './explainers.js';
 
 const P = new URLSearchParams(location.search);
 const STORY = P.get('s') || 'anatomy';
@@ -103,11 +105,18 @@ const drift = dust();
 const project = v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H }; };
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 function label(L, st, pulse) {
-  const [vis, dim, nx, ny] = st;
+  let [vis, dim, nx, ny] = st;
+  if (L.pos) [nx, ny] = L.pos;
   if (vis <= 0.002) return;
   const a = project(L.anchor());
-  const lx = (nx < 0 ? 0.665 : nx) * W, ly = (nx < 0 ? a.y / H - 0.01 : ny) * H;
-  const side = lx >= a.x ? 1 : -1;
+  const lx0 = (nx < 0 ? 0.665 : nx) * W, ly = clamp(nx < 0 ? a.y / H - 0.01 : ny, 0.17, 0.9) * H;
+  const tf = `600 ${27 * K}px ${FONT}`, sf = `${18.5 * K}px ${FONT}`;
+  ctx.font = tf; const tw = ctx.measureText(L.title).width; ctx.font = sf; const sw = L.sub ? ctx.measureText(L.sub).width : 0;
+  const bw = Math.max(tw, sw) + 50 * K, bh = (L.sub ? 74 : 48) * K;
+  let lx = lx0, side = lx >= a.x ? 1 : -1;
+  // keep the box on screen: flip it to the other side of the leader line if needed
+  if (side < 0 && lx - bw < 16 * K) side = 1;
+  if (side > 0 && lx + bw > W - 16 * K) side = -1;
   const elbow = { x: lx - side * 46 * K, y: ly };
   const seg1 = Math.hypot(elbow.x - a.x, elbow.y - a.y), seg2 = Math.hypot(lx - elbow.x, ly - elbow.y);
   let p = clamp(vis * 1.8) * (seg1 + seg2);
@@ -130,9 +139,6 @@ function label(L, st, pulse) {
   const ba = clamp((vis - 0.45) / 0.55);
   if (ba > 0) {
     ctx.shadowBlur = 0;
-    const tf = `600 ${27 * K}px ${FONT}`, sf = `${18.5 * K}px ${FONT}`;
-    ctx.font = tf; const tw = ctx.measureText(L.title).width; ctx.font = sf; const sw = L.sub ? ctx.measureText(L.sub).width : 0;
-    const bw = Math.max(tw, sw) + 50 * K, bh = (L.sub ? 74 : 48) * K;
     const off = (1 - ba) * 22 * K * side;
     const x0 = (side > 0 ? lx : lx - bw) + off, y0 = ly - bh / 2;
     ctx.globalAlpha = ba * (1 - 0.6 * dim);
@@ -382,7 +388,8 @@ STORIES.extraction = () => {
 };
 
 // ------------------------------------------------------------------ engine
-const story = STORIES[STORY]();
+Object.assign(STORIES, explainers({ THREE, RoundedBoxGeometry, scene, camera, ctx, W, H, K, FONT, TAU, clamp, lerp, ease, bump, hump, rnd, mat, glow, tex, roundRect }));
+const story = await STORIES[STORY]();
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), ...story.bloom));
@@ -422,7 +429,7 @@ window.render = (k, u, phi) => {
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(renderer.domElement, 0, 0);
   vignette();
-  if (story.overlay) story.overlay();
+  if (story.overlay) story.overlay(S);
   const ids = new Set([...Object.keys(A.l), ...Object.keys(B.l)]);
   const pulse = hump((phi * 2) % 1);
   for (const id of ids) {

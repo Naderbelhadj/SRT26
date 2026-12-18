@@ -73,16 +73,15 @@ SLIDES = [
 ("Partie 2 – Hypothèses et méthodologie", 15,
 "Deuxième partie : ce que la thèse cherche à tester, et comment."),
 
-("Objectif et hypothèses de recherche", 90,
+("Objectif et hypothèses de recherche", 75,
 "L'objectif est unique : exploiter les relations, la topologie et l'ordinalité pour améliorer le classement de la "
-"rétinopathie diabétique. Il se traduit par trois hypothèses, chacune liée à une limite. H1, l'hypothèse relationnelle : "
-"un graphe de population apporte une information au-delà de celle d'un classifieur image par image. H2, l'hypothèse "
-"structurelle : l'homologie persistante du réseau vasculaire est statistiquement associée à la sévérité. H3, l'hypothèse "
-"de sécurité ordinale : une chaîne ordinale satisfait des objectifs de dépistage fixés à l'avance – un QWK d'au moins "
-"0,80, des taux de non-orientation d'au plus 2 %, et aucune confusion entre les grades 0 et 4 –, en interne et sur des "
-"données externes ; c'est H3a. Et aucune de ses variantes réduites n'y parvient ; c'est H3b. Pour H1 et H2, le test, le "
-"seuil de décision et la mesure de taille d'effet ont été fixés avant l'expérience, pour qu'un résultat négatif ne "
-"puisse pas être expliqué après coup."),
+"rétinopathie diabétique. Il se traduit par trois hypothèses, chacune liée à une limite. H1, relationnelle : un "
+"graphe de population apporte une information au-delà d'un classifieur image par image. H2, structurelle : "
+"l'homologie persistante du réseau vasculaire est statistiquement associée à la sévérité. H3, sécurité ordinale : "
+"une chaîne ordinale satisfait des objectifs de dépistage fixés à l'avance – un QWK d'au moins 0,80, des taux de "
+"non-orientation d'au plus 2 %, aucune confusion entre les grades 0 et 4 –, en interne et sur des données externes, "
+"c'est H3a ; et aucune variante réduite n'y parvient, c'est H3b. Pour H1 et H2, le test, le seuil et la taille "
+"d'effet ont été fixés avant l'expérience."),
 
 ("Un cadre de recherche à trois axes", 75,
 "Choix méthodologique essentiel : un cadre de recherche à trois axes, et non un modèle unique. Chaque axe est porté "
@@ -103,24 +102,47 @@ SLIDES = [
 ("Partie 3 – Outils et premières preuves", 15,
 "Troisième partie : les trois outils, puis les premiers résultats qui ont conduit à TOPORET."),
 
-("Trois outils expliqués simplement", 75,
-"Trois outils, expliqués simplement. Le premier est le graphe de population, traité par GraphSAGE. Chaque image est un "
-"nœud ; on relie les images qui se ressemblent ; le réseau agrège, pour chaque nœud, l'information de ses voisins. Le "
-"deuxième est l'homologie persistante : elle compte les composantes, notées H0, et les boucles, notées H1, du réseau "
-"vasculaire à toutes les échelles ; une structure qui persiste longtemps est réelle, une structure brève est du bruit. "
-"Le troisième est la régression ordinale CORAL : le modèle répond à quatre questions emboîtées – le grade est-il au "
-"moins 1, 2, 3, 4 ? L'ordre des grades est ainsi inscrit dans le modèle."),
+("Qu'est-ce qu'un CNN ?", 60,
+"Premier outil : le réseau de convolution, ou CNN. [Clic] Un petit filtre glisse sur l'image et calcule, en chaque "
+"point, une somme pondérée des pixels voisins ; ses poids sont appris. [Clic] Chaque filtre produit une carte de "
+"caractéristiques : contours, vaisseaux sombres, points brillants. [Clic] Les couches suivantes travaillent sur ces "
+"cartes, qui deviennent plus petites, plus nombreuses et plus abstraites. [Clic] À la fin, tout est résumé en un "
+"vecteur de 1 536 nombres : l'empreinte visuelle de l'image, donnée ici par EfficientNet-B3. [Clic] Une tête softmax "
+"en déduit les probabilités des cinq grades. [Clic] Mais chaque image est classée seule, sans voir les patients qui "
+"lui ressemblent : c'est la limite L1."),
+("Qu'est-ce qu'un GNN, et GraphSAGE ?", 70,
+"Deuxième outil : les réseaux de neurones sur graphes. [Clic] Chaque image devient un nœud, décrit par ses "
+"caractéristiques, [Clic] et l'on relie les images qui se ressemblent : c'est le graphe de population. [Clic] Dans "
+"un GNN, chaque nœud reçoit des messages de ses voisins. [Clic] GraphSAGE fixe la règle : on fait la moyenne des "
+"représentations des voisins, on la concatène avec celle du nœud, puis on applique une couche apprise et une ReLU ; "
+"dans TOPORET, la moyenne porte sur tous les voisins, en dimension 256. [Clic] Avec deux couches, l'information "
+"vient de deux sauts. [Clic] Comme GraphSAGE apprend une fonction, une nouvelle image peut être reliée au graphe et "
+"classée en un passage, sans réentraînement ; DGTS l'exploite, alors que TOPORET a été évalué en transductif. [Clic] "
+"C'est le moteur relationnel de TOPORET et de DGTS."),
+("Qu'est-ce que l'homologie persistante ?", 70,
+"Troisième outil : l'homologie persistante. On part d'un nuage de points ; dans la thèse, les points de bifurcation "
+"des vaisseaux. [Clic] On fait grossir une boule autour de chaque point, à l'échelle ε. [Clic] Quand deux points "
+"sont assez proches, une arête apparaît et deux composantes fusionnent : une barre H0 se termine. [Clic] Quand des "
+"arêtes ferment un cycle, une boucle naît : une barre H1 commence. [Clic] Quand le trou se remplit, elle meurt. "
+"[Clic] Les barres longues sont de vraies structures, les courtes du bruit. [Clic] Chaque image est résumée par six "
+"nombres : persistance totale, entropie et nombre de barres longues, pour H0 et H1, avec GUDHI, une arête maximale "
+"de 100 pixels, et une barre longue au-delà de 5 % de la plus longue. La similarité compare ces six statistiques, "
+"pas les diagrammes complets."),
+("Qu'est-ce que la régression ordinale CORAL ?", 55,
+"Quatrième outil : la régression ordinale CORAL. Un classifieur standard traite les cinq grades comme des classes "
+"sans ordre. [Clic] Or ils sont ordonnés. [Clic] CORAL pose quatre questions binaires : le grade est-il au moins 1, "
+"au moins 2, au moins 3, au moins 4 ? [Clic] Toutes utilisent le même vecteur de poids ; seuls les seuils diffèrent. "
+"[Clic] Le grade prédit est le nombre de réponses « oui » : ici, grade 3. [Clic] Comme les seuils sont ordonnés, les "
+"probabilités ne peuvent pas se croiser : c'est la cohérence de rang, utilisée par DOTS."),
 
-("Premières preuves : la structure porte de l'information", 90,
-"Avant de construire TOPORET, j'ai réuni trois indices, présentés au chapitre 3. F1 : le gabarit de graphe a d'abord "
-"été évalué hors de la médecine, sur l'orchestration de microservices et la détection d'anomalies, avec un F1 de 94,4 à "
-"97,0 % dans l'étude de conférence. Mais la réévaluation sur dix exécutions montre honnêtement que les invariants "
-"ajoutés apportent de l'interprétabilité et de la robustesse à la dérive, pas un gain de précision significatif. F2 : "
-"sur APTOS 2019 en binaire, un modèle hybride CNN-GNN avec géométrie et topologie atteint 95,1 %, soit 7 points de plus "
-"que le CNN, sur un seul découpage. F3 : la structure vasculaire globale est discriminante, ce que confirment trois "
-"méthodes ; SAMF-GB, un modèle de boosting sur CPU, gagne 0,042 de QWK face à EfficientNet-B3 sur GPU. Ce n'est pas une "
-"comparaison d'architectures à armes égales, mais cela justifie de tester un graphe de population qui intègre la "
-"topologie."),
+("Premières preuves : la structure porte de l'information", 75,
+"Avant TOPORET, j'ai réuni trois indices, présentés au chapitre 3. F1 : le gabarit de graphe, évalué d'abord hors de "
+"la médecine – orchestration de microservices et détection d'anomalies –, atteint un F1 de 94,4 à 97,0 % ; mais sur "
+"dix exécutions, les invariants ajoutés apportent interprétabilité et robustesse à la dérive, pas un gain de "
+"précision significatif. F2 : sur APTOS 2019 en binaire, un hybride CNN-GNN avec géométrie et topologie atteint 95,1 "
+"%, 7 points de plus que le CNN, sur un seul découpage. F3 : la structure vasculaire globale est discriminante ; "
+"SAMF-GB, un boosting sur CPU, gagne 0,042 de QWK face à EfficientNet-B3 sur GPU. Ce n'est pas une comparaison à "
+"armes égales, mais cela justifie de tester un graphe de population qui intègre la topologie."),
 
 ("Partie 4 – TOPORET", 15,
 "Quatrième partie : TOPORET, qui porte les hypothèses H1 et H2."),
@@ -134,23 +156,14 @@ SLIDES = [
 "précise le protocole, tel qu'il est dans le code publié : validation croisée en cinq plis, graine 42, au niveau de "
 "l'image, et transductive, c'est-à-dire que les images de test sont présentes dans le graphe comme nœuds non étiquetés."),
 
-("De la rétine aux caractéristiques : l'extraction", 90,
+("De la rétine aux caractéristiques : l'extraction", 75,
 "Comment passe-t-on de l'image aux caractéristiques ? Sur la même image, la pile se décompose couche par couche. "
 "[Clic] Les vaisseaux segmentés. [Clic] Les lésions claires, les exsudats. [Clic] Les lésions rouges. [Clic] Le "
 "squelette des vaisseaux et ses points de bifurcation : c'est ce nuage de points qui alimente la topologie. [Clic] "
-"On fait grossir une boule autour de chaque point : quand deux points sont assez proches, une arête apparaît ; les "
-"composantes, H0, fusionnent, et des boucles, H1, naissent puis se remplissent. Le code-barres, calculé ici avec "
-"GUDHI sur cette image, enregistre la durée de vie de chaque structure. [Clic] Chaque image est finalement résumée "
-"par six descripteurs. Les couches de lésions sont une illustration par traitement d'image classique : dans la "
-"thèse, seul le squelette alimente la topologie, et les lésions sont apprises implicitement par le réseau de "
-"convolution."),
-
-("Décrire le réseau vasculaire par l'homologie persistante", 45,
-"Dans la thèse, la filtration est calculée avec GUDHI, avec une longueur d'arête maximale de 100 pixels, et chaque "
-"diagramme est résumé par six nombres : pour H0 comme pour H1, la persistance totale, l'entropie de persistance et "
-"le nombre de barres longues, une barre étant longue si elle dépasse 5 % de la plus longue. Je précise honnêtement "
-"que la similarité compare ces six statistiques, et non les diagrammes complets : c'est un résumé grossier de la "
-"topologie."),
+"On lui applique la filtration que nous venons de voir ; le code-barres est calculé ici avec GUDHI sur cette image. "
+"[Clic] Chaque image est résumée par six descripteurs. Les couches de lésions sont une illustration par traitement "
+"d'image classique : dans la thèse, seul le squelette alimente la topologie, et les lésions sont apprises "
+"implicitement par le CNN."),
 
 ("Résultats sur trois bases", 90,
 "Sur les trois bases, TOPORET améliore toutes les métriques par rapport au même CNN : le QWK passe de 0,84 à 0,88 sur "
@@ -161,16 +174,16 @@ SLIDES = [
 "publiés. Ce qui est valide, c'est la comparaison appariée avec le même CNN, sur les mêmes caractéristiques et les "
 "mêmes plis."),
 
-("H1 : des preuves convergentes mais limitées", 135,
-"Le test de H1, fixé à l'avance, est un test t apparié sur les cinq plis, avec un seuil de 2,78 en valeur absolue. Sur "
-"Kaggle DR, t vaut 3,82, avec p égal à 0,019 : le test est passé, et il l'est aussi sur Messidor-2 et APTOS. Mais cinq "
-"plis, c'est peu : quatre degrés de liberté. J'ai donc ajouté deux analyses. Un bootstrap sur les différences donne un "
-"intervalle de plus 0,021 à plus 0,059, qui exclut zéro. Un test de permutation exact donne p égal à un trente-deuxième, "
-"le minimum possible, car le gain est positif dans chaque pli. Il reste un point : les plis partagent l'essentiel de "
-"leurs données d'entraînement. J'ai appliqué la correction de Nadeau et Bengio. Après correction, aucune base seule ne "
-"reste sous 0,05 : p vaut 0,070, 0,058 et 0,088. Les trois bases étant indépendantes, je les combine par la méthode de "
-"Fisher, ce qui donne p égal à 0,015. Mon verdict est donc le suivant : des preuves convergentes mais limitées en faveur "
-"de H1, dans les conditions évaluées, et non une preuve d'un avantage général des graphes de population."),
+("H1 : des preuves convergentes mais limitées", 120,
+"Le test de H1, fixé à l'avance, est un test t apparié sur les cinq plis, avec un seuil de 2,78 en valeur absolue. "
+"Sur Kaggle DR, t vaut 3,82, avec p égal à 0,019 : le test est passé, comme sur Messidor-2 et APTOS. Mais cinq plis, "
+"c'est quatre degrés de liberté. J'ai donc ajouté un bootstrap, dont l'intervalle de plus 0,021 à plus 0,059 exclut "
+"zéro, et un test de permutation exact : p égal à un trente-deuxième, le minimum possible, car le gain est positif "
+"dans chaque pli. Comme les plis partagent l'essentiel de leurs données d'entraînement, j'ai appliqué la correction "
+"de Nadeau et Bengio : aucune base seule ne reste sous 0,05 ; p vaut 0,070, 0,058 et 0,088. Les trois bases étant "
+"indépendantes, la méthode de Fisher les combine en p égal à 0,015. Mon verdict : des preuves convergentes mais "
+"limitées en faveur de H1, dans les conditions évaluées, et non la preuve d'un avantage général des graphes de "
+"population."),
 
 ("D'où vient le gain : l'ablation", 60,
 "L'ablation sur Kaggle DR isole chaque composant. Les descripteurs topologiques seuls dans les nœuds, sans graphe, "
@@ -179,38 +192,36 @@ SLIDES = [
 "sont complémentaires. Le gain le plus net se situe entre les grades léger et modéré. Ces tests ne sont pas corrigés "
 "du chevauchement des plis."),
 
-("H2 : une association statistique faible mais robuste", 105,
+("H2 : une association statistique faible mais robuste", 90,
 "H2 est testée par une analyse de variance fixée à l'avance : la persistance totale H1 est comparée entre les cinq "
-"grades, sur les 35 126 images de Kaggle DR. On obtient F égal à 84,3, avec p inférieur à 0,001, soit environ 23 fois la "
-"valeur critique. Le seuil de décision, 0,005, est inférieur au niveau de Bonferroni pour six descripteurs. Et comme "
-"les deux yeux d'un même patient ne sont pas indépendants, j'ai vérifié que même avec un échantillon effectif divisé par "
-"deux, F resterait autour de 42. Mais la taille d'effet est petite : êta carré vaut environ 0,01, c'est-à-dire que le "
-"grade explique environ 1 % de la variance. Ma conclusion est donc mesurée : c'est une association statistique robuste, "
-"pas une causalité, et pas une signification biologique démontrée. Un lien avec la néovascularisation est plausible, "
-"mais non vérifié ; j'emploie le terme de caractéristique topologique associée à la sévérité, et non de biomarqueur. "
-"C'est cohérent avec l'ablation : la topologie est une information complémentaire."),
+"grades sur les 35 126 images de Kaggle DR. F vaut 84,3, avec p inférieur à 0,001, environ 23 fois la valeur "
+"critique ; le seuil de décision, 0,005, est inférieur au niveau de Bonferroni pour six descripteurs. Et même avec "
+"un échantillon effectif divisé par deux, pour tenir compte des deux yeux d'un patient, F resterait autour de 42. "
+"Mais la taille d'effet est petite : êta carré vaut environ 0,01, soit 1 % de la variance. C'est donc une "
+"association statistique robuste, pas une causalité ni une signification biologique démontrée : je parle de "
+"caractéristique topologique associée à la sévérité, et non de biomarqueur. C'est cohérent avec l'ablation : la "
+"topologie est une information complémentaire."),
 
-("TOPORET : les menaces à la validité", 90,
-"J'expose moi-même les limites de TOPORET. Validité interne : le protocole est transductif ; les caractéristiques des "
-"images de test, mais pas leurs grades, influencent leurs voisins pendant l'entraînement. Ce n'est donc pas équivalent à "
-"une évaluation strictement inductive et indépendante du patient. Validité statistique : cinq plis, une graine, et une "
-"significativité corrigée seulement pour les trois bases combinées. Validité externe : Kaggle DR et Messidor-2 "
-"contiennent les deux yeux de chaque patient ; une image de test peut être reliée à l'œil adelphe du même patient. Deux "
-"faits limitent ce risque : le gain est aussi observé sur APTOS, qui n'a qu'une image par patient, et DGTS montre un gain "
-"du graphe en mode inductif. La réévaluation au niveau du patient est la première de mes perspectives."),
+("TOPORET : les menaces à la validité", 75,
+"J'expose moi-même les limites de TOPORET. Validité interne : le protocole est transductif ; les caractéristiques "
+"des images de test, mais pas leurs grades, influencent leurs voisins pendant l'entraînement. Validité statistique : "
+"cinq plis, une graine, et une significativité corrigée seulement pour les trois bases combinées. Validité externe : "
+"Kaggle DR et Messidor-2 contiennent les deux yeux de chaque patient ; une image de test peut être reliée à l'œil "
+"adelphe. Deux faits limitent ce risque : le gain existe aussi sur APTOS, qui n'a qu'une image par patient, et DGTS "
+"montre un gain du graphe en mode inductif. La réévaluation au niveau du patient est la première de mes "
+"perspectives."),
 
 ("Partie 5 – DGTS et DOTS", 15,
 "Cinquième partie : les deux systèmes entraînés sur un corpus multi-source, et le test de H3."),
 
-("Deux systèmes, un même corpus multi-source", 90,
-"TOPORET laissait trois lacunes : un entraînement sur une seule source, une perte qui ignore l'ordre des grades, et une "
-"sécurité non mesurée. DGTS et DOTS partagent le même corpus fusionné : APTOS 2019, 3 662 images, et KaggleDR-F1, 2 197 "
-"images, soit 5 859 images, dont 309 sévères et 472 proliférantes. Pour ce corpus, le découpage par image est aussi un "
-"découpage par patient. Un point d'honnêteté sur la provenance : KaggleDR-F1 contient exactement 60 % des effectifs "
-"d'APTOS dans chaque grade. Un chevauchement entre les deux sources n'est donc pas exclu, et je lis la validation croisée "
-"comme une preuve interne multi-source, peut-être optimiste. C'est pourquoi les conclusions reposent d'abord sur les "
-"évaluations externes : EyePACS pour DGTS, 35 126 images, vérifié sans doublon, et Messidor-2 pour DOTS, 1 744 images "
-"acquises en France."),
+("Deux systèmes, un même corpus multi-source", 75,
+"TOPORET laissait trois lacunes : une seule source d'entraînement, une perte qui ignore l'ordre des grades, et une "
+"sécurité non mesurée. DGTS et DOTS partagent un corpus fusionné : APTOS 2019, 3 662 images, et KaggleDR-F1, 2 197 "
+"images, soit 5 859 images, dont 309 sévères et 472 proliférantes ; le découpage par image y est aussi un découpage "
+"par patient. Point d'honnêteté : KaggleDR-F1 contient exactement 60 % des effectifs d'APTOS dans chaque grade ; un "
+"chevauchement n'est pas exclu, et je lis la validation croisée comme une preuve interne, peut-être optimiste. Les "
+"conclusions reposent donc d'abord sur l'externe : EyePACS pour DGTS, 35 126 images vérifiées sans doublon, et "
+"Messidor-2 pour DOTS, 1 744 images acquises en France."),
 
 ("DGTS : un graphe inductif régularisé par la topologie", 90,
 "DGTS utilise un EfficientNet-B4 gelé, puis construit un graphe des huit plus proches voisins, par similarité cosinus, "
@@ -236,14 +247,13 @@ SLIDES = [
 "explicite : une image sévère prédite « modérée » compte comme orientée, ce qui correspond à un parcours où le grade "
 "modéré est déjà orientable ; une définition plus stricte donnerait des taux plus élevés."),
 
-("DOTS : un classement ordinal orienté sécurité", 90,
-"DOTS utilise un EfficientNet-B3 affiné de bout en bout, une projection, un encodeur de raffinement appelé FRE, une tête "
-"ordinale CORAL et une augmentation au test sur cinq transformations. Une remarque honnête sur le FRE : il a la forme "
-"d'un bloc transformer, mais il opère sur une séquence de longueur un ; l'attention n'y fait donc rien, et c'est en "
-"pratique un perceptron résiduel normalisé. Je ne revendique aucun bénéfice de l'attention. L'ablation, à budget égal de "
-"dix époques, montre la progression : 0,903 pour le CNN, 0,918 avec l'augmentation au test, 0,928 avec GraphSAGE, 0,937 "
-"avec le FRE à la place du graphe, et 0,943 avec CORAL. Le graphe aide ici aussi, ce qui est cohérent avec H1, mais le "
-"FRE fait mieux à moindre coût."),
+("DOTS : un classement ordinal orienté sécurité", 75,
+"DOTS utilise un EfficientNet-B3 affiné de bout en bout, une projection, un encodeur de raffinement, le FRE, la tête "
+"ordinale CORAL que nous avons vue, et une augmentation au test sur cinq transformations. Le FRE a la forme d'un "
+"bloc transformer, mais sur une séquence de longueur un l'attention ne fait rien : c'est en pratique un perceptron "
+"résiduel normalisé, et je ne revendique aucun bénéfice de l'attention. L'ablation, à budget égal de dix époques : "
+"0,903 pour le CNN, 0,918 avec l'augmentation au test, 0,928 avec GraphSAGE, 0,937 avec le FRE à la place du graphe, "
+"et 0,943 avec CORAL. Le graphe aide ici aussi, ce qui est cohérent avec H1, mais le FRE fait mieux à moindre coût."),
 
 ("H3a : objectifs satisfaits en estimation ponctuelle", 90,
 "Voici les résultats de DOTS. En interne, sur les 5 859 prédictions hors pli : un QWK de 0,953, un Sev-NR de 0,97 %, "
@@ -291,15 +301,14 @@ SLIDES = [
 "au niveau du patient, plusieurs graines, une étude de lecteurs, des études prospectives et multi-sites, et la "
 "validation clinique."),
 
-("Ce qui est montré, soutenu, et non revendiqué", 90,
-"Je distingue trois niveaux. Ce qui est montré directement, ce sont les quantités mesurées : le gain de TOPORET dans "
-"chaque pli des trois bases, les gains du graphe et du régulariseur dans DGTS, le QWK externe de DGTS, les estimations "
-"ponctuelles de DOTS qui satisfont les objectifs, et l'échec des quatre variantes réduites. Ce qui est soutenu sans être "
-"établi de façon concluante : que l'information relationnelle améliore le classement, que la topologie porte une "
-"information liée à la sévérité, et que la chaîne ordinale est assez sûre pour le dépistage. Enfin, ce que la thèse ne "
-"revendique pas : la sécurité clinique, la conformité réglementaire, la prédiction longitudinale, ou une supériorité "
-"générale des graphes. La contribution centrale est donc un ensemble structuré de preuves rétrospectives sur la façon "
-"dont ces trois informations complètent les représentations visuelles profondes."),
+("Ce qui est montré, soutenu, et non revendiqué", 75,
+"Je distingue trois niveaux. Montré directement : le gain de TOPORET dans chaque pli des trois bases, les gains du "
+"graphe et du régulariseur dans DGTS, le QWK externe de DGTS, les estimations ponctuelles de DOTS qui satisfont les "
+"objectifs, et l'échec des quatre variantes réduites. Soutenu sans être établi de façon concluante : que "
+"l'information relationnelle améliore le classement, que la topologie porte une information liée à la sévérité, et "
+"que la chaîne ordinale est assez sûre pour le dépistage. Non revendiqué : la sécurité clinique, la conformité "
+"réglementaire, la prédiction longitudinale, ou une supériorité générale des graphes. La contribution est un "
+"ensemble structuré de preuves rétrospectives."),
 
 ("Limites et perspectives", 75,
 "Les limites définissent les perspectives, par ordre de coût. D'abord, réévaluer TOPORET avec un découpage par "

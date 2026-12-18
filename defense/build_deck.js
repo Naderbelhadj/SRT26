@@ -323,22 +323,23 @@ section('2', 'Hypotheses and Methodology', 'One objective, three hypotheses, thr
 }
 
 // ================================================================= PART 3
-section('3', 'Tools and First Evidence', 'Graph neural networks, persistent homology, ordinal regression (Chapters 2-3)', C.gray, '3d_topology_right.jpg');
+section('3', 'Tools and First Evidence', 'CNN, graph neural networks, persistent homology, ordinal regression (Chapters 2-3)', C.gray, '3d_topology_right.jpg');
 
-{
-  const s = content('Three tools, explained simply', 'T', C.gray,
-    "[11:45 – 13:45] Trois outils, expliqués simplement. (1) Graphe de population et GraphSAGE : chaque image est un nœud ; on relie les images qui se ressemblent ; le réseau agrège l'information des voisins – l'idée est qu'un cas ressemble à ses voisins. (2) Homologie persistante : on regarde le squelette des vaisseaux comme un nuage de points et on fait grossir des boules autour de chaque point ; on compte les composantes (H0) et les boucles (H1) qui apparaissent et disparaissent. Les boucles qui persistent longtemps sont les vraies structures, les autres sont du bruit. (3) CORAL : au lieu de prédire 5 classes sans ordre, on répond à 4 questions binaires emboîtées « le grade est-il ≥ 1 ? ≥ 2 ? ≥ 3 ? ≥ 4 ? », ce qui respecte l'ordre des grades.");
-  const cols = [['Population graph + GraphSAGE', '3d_graph.jpg', 'Each image is a node; similar images are linked; each node aggregates its neighbours.', C.R],
-    ['Persistent homology', '3d_topology.jpg', 'Grow balls around skeleton points; count components (H0) and loops (H1) that persist across scales.', C.S],
-    ['CORAL ordinal regression', '3d_ordinal.jpg', 'Four nested binary questions: is the grade ≥ 1, ≥ 2, ≥ 3, ≥ 4? The order of grades is built in.', C.O]];
-  cols.forEach((c, i) => {
-    const x = 0.8 + i * 3.97;
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 1.45, w: 3.75, h: 5.2, rectRadius: 0.08, fill: { color: C.light }, line: { color: C.light } });
-    s.addText(c[0], { x: x + 0.2, y: 1.6, w: 3.35, h: 0.7, fontFace: HF, fontSize: 18, bold: true, color: c[3], margin: 0, valign: 'middle', isTextBox: true });
-    video3d(s, c[1].replace(/\.jpg$/, ''), x + 0.2, 2.5, 3.35, 3.35 * 9 / 16);
-    s.addText(c[2], { x: x + 0.2, y: 4.7, w: 3.35, h: 1.8, fontFace: BF, fontSize: 15, color: C.ink, margin: 0, valign: 'top', isTextBox: true });
-  });
-}
+// four click-driven 3D explainers
+storySlide('What is a CNN?', 'T', C.navy, 'cnn', 'One click per step',
+  ['1  Convolution filter', '2  Feature maps', '3  Deeper layers', '4  1,536-d embedding', '5  Softmax head',
+   { text: '6  Limitation L1', o: { color: C.red } }],
+  'Real fundus image. First-layer maps: classical filters on this image; deeper maps: an untrained network, for illustration. Output values are an example.');
+storySlide('What is a GNN, and GraphSAGE?', 'T', C.R, 'gnn', 'One click per step',
+  ['1  Edges: similar images', '2  Messages (GNN)', '3  GraphSAGE update', '4  Two layers, two hops', '5  New patient (inductive)', '6  Overview'],
+  'Real fundus images as nodes; illustrative layout. TOPORET: two-layer GraphSAGE, mean over all neighbours, hidden size 256.');
+storySlide('What is persistent homology?', 'T', C.S, 'ph', 'One click per step',
+  ['1  Balls of radius ε/2', '2  Components merge (H0)', '3  A loop is born (H1)', '4  The hole fills in', '5  Long vs short bars',
+   { text: '6  Six descriptors', o: { bold: true, color: C.S } }],
+  'Illustrative point cloud; filtration and barcode computed with GUDHI. Thesis: Vietoris-Rips, max edge 100 px, long-lived bar > 5% of the longest.');
+storySlide('What is CORAL ordinal regression?', 'T', C.O, 'coral', 'One click per step',
+  ['1  Grades are ordered', '2  Four yes/no questions', '3  Shared weights, one bias each', '4  Decoding: count the yes', '5  Probabilities never cross'],
+  'P(Y ≥ k) = σ(wᵀh + b_k), ordered biases; grade = number of probabilities above 0.5. Probability values are an example.');
 
 {
   const s = content('First evidence: structure carries information', 'F', C.gray,
@@ -381,14 +382,6 @@ section('4', 'TOPORET', 'A dual-similarity population graph: relations + vessel 
     ['1  Vessel segmentation', '2  Bright lesions', '3  Red lesions', '4  Skeleton + branch points',
      { text: '5  Rips filtration and barcode', o: { bold: true, color: C.S } }, '6  Six descriptors (H0, H1)'],
     'Classical image processing on the same real image; barcode computed with GUDHI on its branch points. In the thesis, the skeleton feeds the topology; the CNN learns lesions implicitly.');
-}
-
-{
-  const s = content('Vessel topology with persistent homology', 'S', C.S,
-    "[17:15 – 18:30] Concrètement : on améliore le contraste avec CLAHE, on extrait le squelette des vaisseaux, on prend les points de bifurcation comme nuage de points, puis on calcule la filtration de Vietoris-Rips avec GUDHI. On résume les diagrammes par six nombres : persistance totale, entropie et nombre de composantes longues pour H0, et la même chose pour H1 (les boucles). Une barre est « longue » si elle dépasse 5 % de la plus longue barre. Précision honnête : la similarité compare ces six statistiques, pas les diagrammes complets – c'est un résumé grossier de la topologie.");
-  fitImage(s, path.join(IMG, 'vessel_skeleton_persistence.png'), 0.8, 1.45, 6.4, 5.1);
-  card(s, 7.5, 1.45, 5.05, 2.55, 'Six descriptors per image', ['H0 (components): total persistence, entropy, number of long-lived bars', 'H1 (loops): total persistence, entropy, number of long-lived bars'], C.S, C.Sf, { size: 15 });
-  card(s, 7.5, 4.2, 5.05, 2.4, 'Pipeline', ['CLAHE, skeleton, branch points', 'Vietoris-Rips filtration (GUDHI), edge ≤ 100 px', 'Long-lived bar: > 5% of the longest bar'], C.S, C.light, { size: 15 });
 }
 
 {
