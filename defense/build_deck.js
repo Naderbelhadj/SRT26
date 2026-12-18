@@ -130,6 +130,17 @@ function barChart(slide, x, y, w, h, labels, series, opts) {
   }, opts.extra || {}));
 }
 
+
+function animSlide(title, tag, color, name, head, items, caption) {
+  // a large looping 3D animation with a short reading guide on the right
+  const s = content(title, tag, color, '');
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 1.35, w: 9.25, h: 5.2, rectRadius: 0.06, fill: { color: '0B1A2E' }, line: { color: '0B1A2E' } });
+  video3d(s, name, 0.6, 1.35 + (5.2 - 9.25 * 9 / 16) / 2, 9.25, 9.25 * 9 / 16);
+  card(s, 10.05, 1.35, 2.7, 5.2, head, items, color, C.light, { size: 13, headSize: 16 });
+  s.addText(caption, { x: 0.6, y: 6.6, w: 12.15, h: 0.35, fontFace: BF, fontSize: 11, italic: true, color: C.gray, margin: 0, isTextBox: true });
+  return s;
+}
+
 // ---------------------------------------------------------------- 1 Title
 n++;
 {
@@ -208,6 +219,12 @@ section('1', 'Context and Problem', 'Why grading diabetic retinopathy is a safet
     'The grades are ordered (confusing 0 with 4 is far worse than 1 with 2), and Severe (3) and Proliferative (4) cases must be referred quickly.',
     C.navy, C.light, { size: 16 });
 }
+
+// retina anatomy (3D, labelled)
+animSlide('Anatomy of the retina and the lesions of DR', 'C', C.navy, '3d_anatomy', 'Key structures',
+  ['Optic disc: entry of the vessels', 'Vascular tree and its bifurcations', 'Macula and fovea: sharp vision',
+   { text: 'Hard exudates (bright)', o: { color: C.orange } }, { text: 'Haemorrhages, microaneurysms (red)', o: { color: C.red } }],
+  'Real fundus image (Grade 3), contrast-enhanced and rendered in 3D; landmarks located on the image.');
 
 // 6 safety
 {
@@ -348,6 +365,13 @@ section('4', 'TOPORET', 'A dual-similarity population graph: relations + vessel 
     { text: 'α = 0.6, τ = 0.65 (validation grid search)', options: { fontSize: 14, color: C.gray } }],
     { x: 1.05, y: 4.45, w: 6.2, h: 2.1, fontFace: BF, margin: 0, valign: 'top', isTextBox: true });
   card(s, 7.7, 4.3, 4.85, 2.35, 'Protocol (stated plainly)', ['Five-fold CV, seed 42, image level', 'Transductive: test images are unlabelled nodes', 'Three benchmarks, each evaluated within itself'], C.R, C.light, { size: 14 });
+}
+
+{
+  animSlide('From the retina to features: extraction', 'S', C.S, '3d_extraction', 'Five layers',
+    ['1. Enhanced fundus (CLAHE)', '2. Vessel segmentation', '3. Bright lesions', '4. Red lesions',
+     { text: '5. Skeleton + branch points → topology (H0, H1)', o: { bold: true, color: C.S } }],
+    'Illustration with classical image processing on the same real image. In the thesis, the skeleton and its branch points feed the topological descriptors; lesions are learnt implicitly by the CNN.');
 }
 
 {

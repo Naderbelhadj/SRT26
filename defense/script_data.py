@@ -36,15 +36,20 @@ SLIDES = [
 "nombre d'experts disponibles, surtout là où les ophtalmologistes sont rares. Le classement automatique par "
 "apprentissage profond est donc la réponse naturelle."),
 
-("Les cinq grades ICDR", 90,
-"Voici ce que voit l'expert. L'échelle internationale ICDR compte cinq grades. Le grade 0 : pas de rétinopathie. Le "
-"grade 1, légère : seulement des micro-anévrismes, de petites dilatations des capillaires. Le grade 2, modérée : des "
-"hémorragies et des exsudats apparaissent. Le grade 3, sévère, défini par la règle dite 4-2-1 : de nombreuses "
-"hémorragies dans les quatre quadrants, ou des veines en chapelet, ou des anomalies microvasculaires. Enfin le grade "
-"4, proliférant : de nouveaux vaisseaux anormaux se forment ; c'est une urgence. Deux faits guident toute la thèse. "
-"Premièrement, les grades sont ordonnés : confondre un grade 0 avec un grade 4 est beaucoup plus grave que confondre un "
-"grade 1 avec un grade 2. Deuxièmement, les grades 3 et 4 doivent être orientés vers l'ophtalmologiste en quelques "
-"semaines, voire en urgence. Ce sont donc les erreurs sur ces grades qui comptent le plus pour le patient."),
+("Les cinq grades ICDR", 60,
+"L'échelle internationale ICDR compte cinq grades : 0, pas de rétinopathie ; 1, légère, avec seulement des "
+"micro-anévrismes ; 2, modérée, avec hémorragies et exsudats ; 3, sévère, défini par la règle 4-2-1 ; 4, proliférante, "
+"avec de nouveaux vaisseaux anormaux, ce qui est une urgence. Deux faits guident toute la thèse. Les grades sont "
+"ordonnés : confondre 0 et 4 est bien plus grave que confondre 1 et 2. Et les grades 3 et 4 doivent être orientés "
+"vers l'ophtalmologiste en quelques semaines, voire en urgence."),
+
+("Anatomie de la rétine et ses lésions", 60,
+"Voici une vraie image de fond d'œil de grade 3, en trois dimensions, avec les éléments que l'expert regarde. À droite, "
+"le disque optique, par où les vaisseaux entrent dans la rétine ; les vaisseaux forment des arcades, un véritable arbre "
+"vasculaire, et chaque bifurcation est un point de jonction. À gauche, la macula, avec la fovéa au centre, la zone de "
+"la vision fine. Puis les lésions de la rétinopathie : les exsudats durs, des dépôts lipidiques jaunes et brillants, et "
+"les lésions rouges, hémorragies et micro-anévrismes. Retenez l'arbre vasculaire et ses bifurcations : c'est sur lui "
+"que repose la partie topologique de la thèse."),
 
 ("Pourquoi la précision ne suffit pas", 90,
 "Un système peut avoir une très bonne précision globale et pourtant laisser passer des cas graves. Pour le mesurer, "
@@ -100,16 +105,13 @@ SLIDES = [
 ("Partie 3 – Outils et premières preuves", 15,
 "Troisième partie : les trois outils, puis les premiers résultats qui ont conduit à TOPORET."),
 
-("Trois outils expliqués simplement", 105,
+("Trois outils expliqués simplement", 75,
 "Trois outils, expliqués simplement. Le premier est le graphe de population, traité par GraphSAGE. Chaque image est un "
-"nœud ; on relie les images qui se ressemblent ; puis le réseau agrège, pour chaque nœud, l'information de ses voisins. "
-"L'idée est qu'un cas ressemble souvent à ses voisins. Le deuxième est l'homologie persistante. On considère le "
-"squelette des vaisseaux comme un nuage de points, et l'on fait grossir progressivement une boule autour de chaque "
-"point. À chaque échelle, on compte les composantes connexes, notées H0, et les boucles, notées H1. Une boucle qui "
-"persiste sur une large gamme d'échelles est une vraie structure ; une boucle qui disparaît aussitôt est du bruit. Le "
-"troisième est la régression ordinale CORAL. Au lieu de choisir parmi cinq classes sans ordre, le modèle répond à quatre "
-"questions binaires emboîtées : le grade est-il au moins 1, au moins 2, au moins 3, au moins 4 ? L'ordre des grades est "
-"ainsi inscrit dans le modèle."),
+"nœud ; on relie les images qui se ressemblent ; le réseau agrège, pour chaque nœud, l'information de ses voisins. Le "
+"deuxième est l'homologie persistante : elle compte les composantes, notées H0, et les boucles, notées H1, du réseau "
+"vasculaire à toutes les échelles ; une structure qui persiste longtemps est réelle, une structure brève est du bruit. "
+"Le troisième est la régression ordinale CORAL : le modèle répond à quatre questions emboîtées – le grade est-il au "
+"moins 1, 2, 3, 4 ? L'ordre des grades est ainsi inscrit dans le modèle."),
 
 ("Premières preuves : la structure porte de l'information", 90,
 "Avant de construire TOPORET, j'ai réuni trois indices, présentés au chapitre 3. F1 : le gabarit de graphe a d'abord "
@@ -134,14 +136,19 @@ SLIDES = [
 "précise le protocole, tel qu'il est dans le code publié : validation croisée en cinq plis, graine 42, au niveau de "
 "l'image, et transductive, c'est-à-dire que les images de test sont présentes dans le graphe comme nœuds non étiquetés."),
 
-("Décrire le réseau vasculaire par l'homologie persistante", 90,
-"Concrètement, on améliore le contraste avec CLAHE, on extrait le squelette des vaisseaux, on prend ses points de "
-"bifurcation comme nuage de points, puis on calcule une filtration de Vietoris-Rips avec la bibliothèque GUDHI, avec "
-"une longueur d'arête maximale de 100 pixels. On résume ensuite les diagrammes par six nombres : pour les composantes H0 "
-"comme pour les boucles H1, la persistance totale, l'entropie de persistance et le nombre de barres longues, une barre "
-"étant longue si elle dépasse 5 % de la plus longue barre. Je précise honnêtement que la similarité compare ces six "
-"statistiques, et non les diagrammes complets : c'est un résumé grossier de la topologie, moins coûteux, qui ne garde "
-"que l'information de ces statistiques."),
+("De la rétine aux caractéristiques : l'extraction", 45,
+"Comment passe-t-on de l'image aux caractéristiques ? Sur la même image, la pile se décompose en couches. D'abord, le "
+"fond d'œil amélioré par CLAHE, dans un champ circulaire. Ensuite les vaisseaux segmentés, puis les lésions claires et "
+"les lésions rouges. Enfin le squelette des vaisseaux et ses points de bifurcation. Je précise : cette figure est une "
+"illustration par traitement d'image classique ; dans la thèse, c'est le squelette et ses bifurcations qui alimentent "
+"la topologie, les lésions étant apprises implicitement par le réseau de convolution."),
+
+("Décrire le réseau vasculaire par l'homologie persistante", 60,
+"Les points de bifurcation du squelette forment un nuage de points. On calcule une filtration de Vietoris-Rips avec la "
+"bibliothèque GUDHI, avec une longueur d'arête maximale de 100 pixels, et l'on résume les diagrammes par six nombres : "
+"pour H0 comme pour H1, la persistance totale, l'entropie de persistance et le nombre de barres longues, une barre étant "
+"longue si elle dépasse 5 % de la plus longue. Je précise honnêtement que la similarité compare ces six statistiques, et "
+"non les diagrammes complets : c'est un résumé grossier de la topologie."),
 
 ("Résultats sur trois bases", 90,
 "Sur les trois bases, TOPORET améliore toutes les métriques par rapport au même CNN : le QWK passe de 0,84 à 0,88 sur "
@@ -163,13 +170,12 @@ SLIDES = [
 "Fisher, ce qui donne p égal à 0,015. Mon verdict est donc le suivant : des preuves convergentes mais limitées en faveur "
 "de H1, dans les conditions évaluées, et non une preuve d'un avantage général des graphes de population."),
 
-("D'où vient le gain : l'ablation", 75,
-"L'ablation sur Kaggle DR isole chaque composant. Ajouter seulement les descripteurs topologiques aux nœuds, sans "
-"graphe, donne plus 0,02 de QWK. Le graphe avec des caractéristiques visuelles seules, la topologie n'intervenant que "
-"dans les arêtes, donne plus 0,03 : c'est le plus gros contributeur. Le modèle complet donne plus 0,04. Les "
-"contributions sont donc complémentaires et à peu près additives. La matrice de confusion montre que l'amélioration la "
-"plus nette se situe à la frontière entre les grades léger et modéré, la plus ambiguë aussi pour les experts humains. Je "
-"précise que les tests de l'ablation ne sont pas corrigés du chevauchement des plis."),
+("D'où vient le gain : l'ablation", 60,
+"L'ablation sur Kaggle DR isole chaque composant. Les descripteurs topologiques seuls dans les nœuds, sans graphe, "
+"donnent plus 0,02 de QWK. Le graphe avec des caractéristiques visuelles seules, la topologie n'intervenant que dans "
+"les arêtes, donne plus 0,03 : c'est le plus gros contributeur. Le modèle complet donne plus 0,04 : les contributions "
+"sont complémentaires. Le gain le plus net se situe entre les grades léger et modéré. Ces tests ne sont pas corrigés "
+"du chevauchement des plis."),
 
 ("H2 : une association statistique faible mais robuste", 105,
 "H2 est testée par une analyse de variance fixée à l'avance : la persistance totale H1 est comparée entre les cinq "
