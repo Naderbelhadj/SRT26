@@ -43,33 +43,32 @@ SLIDES = [
 "ordonnés : confondre 0 et 4 est bien plus grave que confondre 1 et 2. Et les grades 3 et 4 doivent être orientés "
 "vers l'ophtalmologiste en quelques semaines, voire en urgence."),
 
-("Anatomie de la rétine et ses lésions", 60,
-"Voici une vraie image de fond d'œil de grade 3, en trois dimensions, avec les éléments que l'expert regarde. À droite, "
-"le disque optique, par où les vaisseaux entrent dans la rétine ; les vaisseaux forment des arcades, un véritable arbre "
-"vasculaire, et chaque bifurcation est un point de jonction. À gauche, la macula, avec la fovéa au centre, la zone de "
-"la vision fine. Puis les lésions de la rétinopathie : les exsudats durs, des dépôts lipidiques jaunes et brillants, et "
-"les lésions rouges, hémorragies et micro-anévrismes. Retenez l'arbre vasculaire et ses bifurcations : c'est sur lui "
-"que repose la partie topologique de la thèse."),
+("Anatomie de la rétine et ses lésions", 90,
+"Regardons une vraie image de fond d'œil de grade 3, en trois dimensions. [Clic] D'abord l'amélioration du contraste "
+"par CLAHE : la barre de balayage révèle l'image améliorée, dans un champ circulaire. [Clic] Le disque optique : "
+"c'est par là que les vaisseaux entrent dans la rétine. [Clic] Les vaisseaux forment des arcades, un véritable arbre "
+"vasculaire ; chaque point vert est une bifurcation. [Clic] La macula, avec la fovéa au centre : la zone de la "
+"vision fine. [Clic] Les lésions de la rétinopathie : les exsudats durs, des dépôts lipidiques jaunes, et les "
+"lésions rouges, hémorragies et micro-anévrismes. [Clic] Voici l'ensemble des structures que lit l'expert. Retenez "
+"l'arbre vasculaire et ses bifurcations : c'est sur eux que repose la partie topologique de la thèse."),
 
-("Pourquoi la précision ne suffit pas", 90,
-"Un système peut avoir une très bonne précision globale et pourtant laisser passer des cas graves. Pour le mesurer, "
-"j'utilise le Sev-NR, le taux de non-orientation des cas sévères : la proportion d'images de grade 3 que le système "
-"classe « pas de rétinopathie » ou « légère », et qui ne seraient donc pas orientées. Le PDR-NR est la même mesure pour "
-"le grade 4. Un exemple illustratif : un programme qui dépiste 500 000 patients par an, dont environ 25 000 ont une "
-"forme sévère. Avec un Sev-NR de 5,8 % – c'est la valeur d'un CNN de référence sur la base externe Messidor-2 dans "
-"cette thèse –, environ 1 450 cas sévères ne seraient pas orientés chaque année. Je précise que c'est une projection "
-"sous hypothèses de prévalence, pas un résultat clinique. Mais elle explique un choix de la thèse : les métriques de "
-"sécurité sont toujours rapportées à côté de la précision, et vérifiées sur des données d'un autre pays."),
+("Pourquoi la précision ne suffit pas", 75,
+"Un système peut avoir une très bonne précision globale et pourtant laisser passer des cas graves. Je le mesure par "
+"le Sev-NR : la proportion d'images de grade 3 classées « pas de rétinopathie » ou « légère », donc non orientées ; "
+"le PDR-NR est la même mesure pour le grade 4. Exemple illustratif : un programme qui dépiste 500 000 patients par "
+"an, dont environ 25 000 formes sévères. Avec un Sev-NR de 5,8 % – la valeur d'un CNN de référence sur la base "
+"externe Messidor-2 dans cette thèse –, environ 1 450 cas sévères ne seraient pas orientés chaque année. C'est une "
+"projection sous hypothèses, pas un résultat clinique ; mais elle explique pourquoi les métriques de sécurité sont "
+"toujours rapportées à côté de la précision, et vérifiées sur des données d'un autre pays."),
 
-("Trois limites des systèmes représentatifs", 90,
-"En étudiant les systèmes représentatifs de la littérature – par exemple Gulshan et al. en 2016, CABNet en 2021 ou "
-"RETFound en 2023 –, on observe trois limites d'architecture. L1 : chaque image est classée isolément ; des patients "
-"qui se ressemblent, et qui ont souvent le même grade, ne s'informent jamais. L2 : les réseaux de convolution voient la "
-"texture locale, mais ne mesurent pas explicitement la structure globale de l'arbre vasculaire – ses composantes et ses "
-"boucles –, qui change avec la maladie. L3 : les grades sont traités comme des catégories sans ordre, et le taux de cas "
-"sévères non orientés est rarement mesuré, encore moins sur des données externes. Je souligne que c'est une remarque "
-"d'architecture et non un jugement sur toute la littérature : plusieurs systèmes ont été validés prospectivement et "
-"déployés."),
+("Trois limites des systèmes représentatifs", 75,
+"Les systèmes représentatifs de la littérature – par exemple Gulshan et al. en 2016, CABNet en 2021 ou RETFound en "
+"2023 – partagent trois limites d'architecture. L1 : chaque image est classée isolément ; des patients qui se "
+"ressemblent ne s'informent jamais. L2 : les réseaux de convolution voient la texture locale, mais ne mesurent pas "
+"explicitement la structure globale de l'arbre vasculaire – ses composantes et ses boucles. L3 : les grades sont "
+"traités comme des catégories sans ordre, et le taux de cas sévères non orientés est rarement mesuré, encore moins "
+"sur des données externes. C'est une remarque d'architecture, pas un jugement sur toute la littérature : plusieurs "
+"systèmes ont été validés prospectivement et déployés."),
 
 ("Partie 2 – Hypothèses et méthodologie", 15,
 "Deuxième partie : ce que la thèse cherche à tester, et comment."),
@@ -85,15 +84,14 @@ SLIDES = [
 "seuil de décision et la mesure de taille d'effet ont été fixés avant l'expérience, pour qu'un résultat négatif ne "
 "puisse pas être expliqué après coup."),
 
-("Un cadre de recherche à trois axes", 90,
-"Un choix méthodologique essentiel : la thèse propose un cadre de recherche à trois axes, et non un modèle unique. "
-"Chaque axe est porté par un système dédié, pour pouvoir mesurer sa contribution séparément, avec sa propre ablation. "
-"TOPORET teste ensemble les relations et la topologie des vaisseaux, sur trois bases publiques, selon un protocole "
-"transductif ; il porte H1 et H2. DGTS reprend ces deux ingrédients dans un graphe inductif, avec un régulariseur "
-"topologique dans l'espace des caractéristiques, et il est évalué sans réentraînement sur EyePACS. DOTS ajoute "
-"l'ordinalité et est évalué contre les objectifs de sécurité sur Messidor-2 ; il porte H3. Ces trois systèmes ne "
-"fournissent donc pas la même forme de preuve, et je le dis explicitement : preuve transductive pour TOPORET, preuve "
-"inductive et externe pour DGTS, preuve orientée dépistage, en estimation ponctuelle, pour DOTS."),
+("Un cadre de recherche à trois axes", 75,
+"Choix méthodologique essentiel : un cadre de recherche à trois axes, et non un modèle unique. Chaque axe est porté "
+"par un système dédié, pour mesurer sa contribution séparément. TOPORET teste les relations et la topologie des "
+"vaisseaux sur trois bases publiques, en transductif ; il porte H1 et H2. DGTS reprend ces deux ingrédients dans un "
+"graphe inductif, avec un régulariseur topologique dans l'espace des caractéristiques, et il est évalué sans "
+"réentraînement sur EyePACS. DOTS ajoute l'ordinalité et est évalué contre les objectifs de sécurité sur Messidor-2 "
+"; il porte H3. Les trois systèmes ne fournissent donc pas la même forme de preuve : transductive pour TOPORET, "
+"inductive et externe pour DGTS, orientée dépistage, en estimation ponctuelle, pour DOTS."),
 
 ("Un cadre commun en six étapes", 60,
 "Tous les systèmes reposent sur une chaîne en six étapes, avec des interfaces typées : le prétraitement et l'extraction "
@@ -136,19 +134,23 @@ SLIDES = [
 "précise le protocole, tel qu'il est dans le code publié : validation croisée en cinq plis, graine 42, au niveau de "
 "l'image, et transductive, c'est-à-dire que les images de test sont présentes dans le graphe comme nœuds non étiquetés."),
 
-("De la rétine aux caractéristiques : l'extraction", 45,
-"Comment passe-t-on de l'image aux caractéristiques ? Sur la même image, la pile se décompose en couches. D'abord, le "
-"fond d'œil amélioré par CLAHE, dans un champ circulaire. Ensuite les vaisseaux segmentés, puis les lésions claires et "
-"les lésions rouges. Enfin le squelette des vaisseaux et ses points de bifurcation. Je précise : cette figure est une "
-"illustration par traitement d'image classique ; dans la thèse, c'est le squelette et ses bifurcations qui alimentent "
-"la topologie, les lésions étant apprises implicitement par le réseau de convolution."),
+("De la rétine aux caractéristiques : l'extraction", 90,
+"Comment passe-t-on de l'image aux caractéristiques ? Sur la même image, la pile se décompose couche par couche. "
+"[Clic] Les vaisseaux segmentés. [Clic] Les lésions claires, les exsudats. [Clic] Les lésions rouges. [Clic] Le "
+"squelette des vaisseaux et ses points de bifurcation : c'est ce nuage de points qui alimente la topologie. [Clic] "
+"On fait grossir une boule autour de chaque point : quand deux points sont assez proches, une arête apparaît ; les "
+"composantes, H0, fusionnent, et des boucles, H1, naissent puis se remplissent. Le code-barres, calculé ici avec "
+"GUDHI sur cette image, enregistre la durée de vie de chaque structure. [Clic] Chaque image est finalement résumée "
+"par six descripteurs. Les couches de lésions sont une illustration par traitement d'image classique : dans la "
+"thèse, seul le squelette alimente la topologie, et les lésions sont apprises implicitement par le réseau de "
+"convolution."),
 
-("Décrire le réseau vasculaire par l'homologie persistante", 60,
-"Les points de bifurcation du squelette forment un nuage de points. On calcule une filtration de Vietoris-Rips avec la "
-"bibliothèque GUDHI, avec une longueur d'arête maximale de 100 pixels, et l'on résume les diagrammes par six nombres : "
-"pour H0 comme pour H1, la persistance totale, l'entropie de persistance et le nombre de barres longues, une barre étant "
-"longue si elle dépasse 5 % de la plus longue. Je précise honnêtement que la similarité compare ces six statistiques, et "
-"non les diagrammes complets : c'est un résumé grossier de la topologie."),
+("Décrire le réseau vasculaire par l'homologie persistante", 45,
+"Dans la thèse, la filtration est calculée avec GUDHI, avec une longueur d'arête maximale de 100 pixels, et chaque "
+"diagramme est résumé par six nombres : pour H0 comme pour H1, la persistance totale, l'entropie de persistance et "
+"le nombre de barres longues, une barre étant longue si elle dépasse 5 % de la plus longue. Je précise honnêtement "
+"que la similarité compare ces six statistiques, et non les diagrammes complets : c'est un résumé grossier de la "
+"topologie."),
 
 ("Résultats sur trois bases", 90,
 "Sur les trois bases, TOPORET améliore toutes les métriques par rapport au même CNN : le QWK passe de 0,84 à 0,88 sur "
@@ -299,14 +301,14 @@ SLIDES = [
 "générale des graphes. La contribution centrale est donc un ensemble structuré de preuves rétrospectives sur la façon "
 "dont ces trois informations complètent les représentations visuelles profondes."),
 
-("Limites et perspectives", 90,
-"Les limites définissent directement les perspectives, par ordre de coût. D'abord, réévaluer TOPORET avec un découpage "
-"par patient et un graphe construit à chaque pli : le code publié n'a besoin que d'un découpage groupé. Ensuite, répéter "
-"les expériences sur plusieurs graines, et ajouter de nouvelles bases externes avec assez de cas sévères, environ 650. "
-"Puis construire un modèle unifié – graphe, topologie vasculaire et tête CORAL – avec un mécanisme d'abstention fondé sur "
-"les probabilités calibrées de DOTS. Viendraient ensuite une étude de lecteurs, une étude prospective pré-enregistrée, "
-"dimensionnée sur environ 1 240 images sévères pour une puissance de 80 %, une vraie validation multi-site ou fédérée, "
-"et enfin la validation clinique au sens du règlement européen sur les dispositifs médicaux."),
+("Limites et perspectives", 75,
+"Les limites définissent les perspectives, par ordre de coût. D'abord, réévaluer TOPORET avec un découpage par "
+"patient et un graphe construit à chaque pli. Ensuite, répéter les expériences sur plusieurs graines et ajouter des "
+"bases externes avec assez de cas sévères, environ 650. Puis un modèle unifié – graphe, topologie vasculaire et tête "
+"CORAL – avec une abstention fondée sur les probabilités calibrées de DOTS. Enfin une étude de lecteurs, une étude "
+"prospective pré-enregistrée, dimensionnée sur environ 1 240 images sévères pour une puissance de 80 %, une "
+"validation multi-site ou fédérée, et la validation clinique au sens du règlement européen sur les dispositifs "
+"médicaux."),
 
 ("Production scientifique", 30,
 "Treize publications soutiennent la thèse : neuf sont acceptées ou publiées – sept articles de conférence, notamment à "

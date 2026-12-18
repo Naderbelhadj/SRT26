@@ -39,6 +39,7 @@ def rgba(mask_or_rgb, col=None, a=None):
     return Image.fromarray(out, 'RGBA')
 
 rgba(enh).save(f'{OUT}/retina_enh.png')
+rgba(np.asarray(im).astype(float) / 255).save(f'{OUT}/retina_raw.png')
 
 g = enh[..., 1]
 gc = exposure.equalize_adapthist(g, clip_limit=0.02)
@@ -125,3 +126,16 @@ info = {
 }
 json.dump(info, open(f'{OUT}/landmarks.json', 'w'), indent=1)
 print(json.dumps(info))
+
+# branch points (normalised) and the Vietoris-Rips persistence of this point cloud, for the topology animation
+import gudhi
+Lsk = np.zeros((S, S, 4), np.uint8); Lsk[skel] = (90, 230, 160, 255)
+Image.fromarray(Lsk, 'RGBA').save(f'{OUT}/layer_skeleton_only.png')
+pts = np.array([[x / S, y / S] for y, x in branch])
+st = gudhi.RipsComplex(points=pts, max_edge_length=0.2).create_simplex_tree(max_dimension=2)
+st.compute_persistence()
+bars = {d: sorted([[float(b), float(min(e, 0.2))] for b, e in st.persistence_intervals_in_dimension(d)],
+                  key=lambda be: -(be[1] - be[0])) for d in (0, 1)}
+json.dump({'points': pts.round(4).tolist(), 'H0': bars[0], 'H1': bars[1], 'max_edge': 0.2},
+          open(f'{OUT}/topology.json', 'w'))
+print('branch points', len(pts), 'H0 bars', len(bars[0]), 'H1 bars', len(bars[1]))

@@ -1,0 +1,443 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Click-driven 3D stories. Each step k has a target state; a transition (k-1 -> k) is followed by a
+// seamless idle loop that waits for the next click. Labels, leader lines and panels are drawn in 2D
+// on top of the WebGL frame, so the text stays crisp at any camera distance.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const P = new URLSearchParams(location.search);
+const STORY = P.get('s') || 'anatomy';
+const W = +(P.get('w') || 1600), H = +(P.get('h') || 900), K = W / 1600;
+const FONT = '"Inter", "Lato", sans-serif';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.localClippingEnabled = true;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, W / H, 0.1, 200);
+const out = document.createElement('canvas'); out.width = W; out.height = H;
+const ctx = out.getContext('2d');
+document.body.appendChild(out);
+
+// ------------------------------------------------------------------ helpers
+const TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, u) => a + (b - a) * u;
+const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const bump = u => Math.sin(Math.PI * clamp(u));
+const hump = phi => 0.5 - 0.5 * Math.cos(TAU * phi);          // 0 at phi = 0 and 1, zero slope at both ends
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+{ // background gradient
+  const cv = document.createElement('canvas'); cv.width = 16; cv.height = 512;
+  const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0, '#173455'); gr.addColorStop(0.55, '#0b1a2e'); gr.addColorStop(1, '#04080f');
+  g.fillStyle = gr; g.fillRect(0, 0, 16, 512);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+}
+scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x0b1a2e, 0.9));
+const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(5, 9, 7); scene.add(key);
+const rimL = new THREE.DirectionalLight(0x7fb2ff, 0.9); rimL.position.set(-8, 3, -6); scene.add(rimL);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.45, metalness: 0.15 }, o));
+const glow = (c, e = 1.2) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.35 });
+
+const loader = new THREE.TextureLoader();
+const tex = async f => { const t = await loader.loadAsync(f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const RAW = await tex('img/retina_raw.png'), ENH = await tex('img/retina_enh.png');
+const LY = {};
+for (const k of ['vessels', 'exudates', 'redlesions', 'skeleton_only']) LY[k] = await tex(`img/layer_${k}.png`);
+const LM = await (await fetch('img/landmarks.json')).json();
+const TOPO = await (await fetch('img/topology.json')).json();
+const RAD = 4.2;
+const uv2local = (u, v, z = 0) => new THREE.Vector3((u * 2 - 1) * RAD, ((1 - v) * 2 - 1) * RAD, z);
+
+function photoDisc(map, o = {}) {
+  return new THREE.Mesh(new THREE.CircleGeometry(RAD, 200), new THREE.MeshStandardMaterial(Object.assign({
+    map, transparent: true, roughness: 0.7, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.45,
+    side: THREE.DoubleSide, depthWrite: false }, o)));
+}
+function glowDisc(map, color) {
+  return new THREE.Mesh(new THREE.CircleGeometry(RAD, 200), new THREE.MeshBasicMaterial({
+    map, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+}
+function lens(group, color) {   // the retina as a physical lens: dark metallic band, back plate and glowing rim
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(RAD + 0.03, RAD + 0.03, 0.34, 200, 1, true),
+    mat(0x0f2236, { metalness: 0.85, roughness: 0.28, side: THREE.DoubleSide }));
+  band.rotation.x = Math.PI / 2; band.position.z = -0.17; group.add(band);
+  const back = new THREE.Mesh(new THREE.CircleGeometry(RAD + 0.03, 120), mat(0x060f1c, { side: THREE.DoubleSide }));
+  back.position.z = -0.34; group.add(back);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(RAD + 0.03, 0.045, 16, 240), glow(color, 1.0)); group.add(rim);
+  return rim;
+}
+function dust() {   // drifting particles for depth; periodic in the idle phase, still during transitions
+  const n = 700, pos = new Float32Array(n * 3), base = [];
+  for (let i = 0; i < n; i++) base.push([(rnd() - 0.5) * 46, (rnd() - 0.5) * 28, -5 - rnd() * 22, rnd() * TAU]);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x9cc4ff, size: 0.11, map: new THREE.CanvasTexture(cv),
+    transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(pts);
+  return phi => {
+    base.forEach(([x, y, z, ph], i) => {
+      pos[i * 3] = x + 0.35 * (Math.sin(TAU * phi + ph) - Math.sin(ph));
+      pos[i * 3 + 1] = y + 0.25 * (Math.cos(TAU * phi + ph) - Math.cos(ph));
+      pos[i * 3 + 2] = z;
+    });
+    geo.attributes.position.needsUpdate = true;
+  };
+}
+const drift = dust();
+
+// ------------------------------------------------------------------ 2D overlay
+const project = v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H }; };
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function label(L, st, pulse) {
+  const [vis, dim, nx, ny] = st;
+  if (vis <= 0.002) return;
+  const a = project(L.anchor());
+  const lx = (nx < 0 ? 0.665 : nx) * W, ly = (nx < 0 ? a.y / H - 0.01 : ny) * H;
+  const side = lx >= a.x ? 1 : -1;
+  const elbow = { x: lx - side * 46 * K, y: ly };
+  const seg1 = Math.hypot(elbow.x - a.x, elbow.y - a.y), seg2 = Math.hypot(lx - elbow.x, ly - elbow.y);
+  let p = clamp(vis * 1.8) * (seg1 + seg2);
+  ctx.save();
+  ctx.globalAlpha = 1 - 0.6 * dim;
+  ctx.strokeStyle = L.color; ctx.fillStyle = L.color; ctx.shadowColor = L.color; ctx.shadowBlur = 14 * K;
+  // anchor: dot and pulsing ring
+  const ring = clamp(vis * 3);
+  ctx.lineWidth = 2.2 * K;
+  ctx.beginPath(); ctx.arc(a.x, a.y, 5 * K * ring, 0, TAU); ctx.fill();
+  ctx.globalAlpha = (1 - 0.6 * dim) * ring * (1 - 0.6 * pulse);
+  ctx.beginPath(); ctx.arc(a.x, a.y, (13 + 12 * pulse) * K, 0, TAU); ctx.stroke();
+  ctx.globalAlpha = 1 - 0.6 * dim;
+  // leader line, drawn progressively
+  ctx.lineWidth = 2.6 * K; ctx.beginPath(); ctx.moveTo(a.x, a.y);
+  if (p <= seg1) ctx.lineTo(a.x + (elbow.x - a.x) * p / seg1, a.y + (elbow.y - a.y) * p / seg1);
+  else { ctx.lineTo(elbow.x, elbow.y); ctx.lineTo(elbow.x + (lx - elbow.x) * (p - seg1) / seg2, ly); }
+  ctx.stroke();
+  // box
+  const ba = clamp((vis - 0.45) / 0.55);
+  if (ba > 0) {
+    ctx.shadowBlur = 0;
+    const tf = `600 ${27 * K}px ${FONT}`, sf = `${18.5 * K}px ${FONT}`;
+    ctx.font = tf; const tw = ctx.measureText(L.title).width; ctx.font = sf; const sw = L.sub ? ctx.measureText(L.sub).width : 0;
+    const bw = Math.max(tw, sw) + 50 * K, bh = (L.sub ? 74 : 48) * K;
+    const off = (1 - ba) * 22 * K * side;
+    const x0 = (side > 0 ? lx : lx - bw) + off, y0 = ly - bh / 2;
+    ctx.globalAlpha = ba * (1 - 0.6 * dim);
+    ctx.fillStyle = 'rgba(6,14,28,0.84)'; roundRect(x0, y0, bw, bh, 10 * K); ctx.fill();
+    ctx.lineWidth = 1.6 * K; ctx.strokeStyle = L.color; ctx.stroke();
+    ctx.fillStyle = L.color; roundRect(x0, y0, 6 * K, bh, 3 * K); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = tf; ctx.textBaseline = 'middle';
+    ctx.fillText(L.title, x0 + 24 * K, y0 + (L.sub ? 27 : 24) * K);
+    if (L.sub) { ctx.fillStyle = '#c9dbf2'; ctx.font = sf; ctx.fillText(L.sub, x0 + 24 * K, y0 + 54 * K); }
+  }
+  ctx.restore();
+}
+function chip(text, k, n, alpha) {
+  if (alpha <= 0.002) return;
+  ctx.save(); ctx.globalAlpha = alpha;
+  const f1 = `700 ${15 * K}px ${FONT}`, f2 = `600 ${24 * K}px ${FONT}`;
+  const tag = k === 0 ? 'START' : `STEP ${k} / ${n - 1}`;
+  ctx.font = f1; const w1 = ctx.measureText(tag).width; ctx.font = f2; const w2 = ctx.measureText(text).width;
+  const x = 48 * K, y = 40 * K, h = 46 * K, w = w1 + w2 + 64 * K;
+  ctx.fillStyle = 'rgba(6,14,28,0.72)'; roundRect(x, y, w, h, h / 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(156,196,255,0.45)'; ctx.lineWidth = 1.2 * K; ctx.stroke();
+  ctx.fillStyle = '#f2c14e'; ctx.font = f1; ctx.textBaseline = 'middle'; ctx.fillText(tag, x + 22 * K, y + h / 2 + 1);
+  ctx.fillStyle = '#ffffff'; ctx.font = f2; ctx.fillText(text, x + 40 * K + w1, y + h / 2 + 1);
+  ctx.restore();
+}
+function dots(n, pos) {   // progress indicator; pos is fractional during transitions
+  const r = 5 * K, gap = 26 * K, x0 = W / 2 - (n - 1) * gap / 2, y = H - 34 * K;
+  ctx.save();
+  for (let i = 0; i < n; i++) {
+    const act = clamp(1 - Math.abs(pos - i));
+    ctx.fillStyle = `rgba(255,255,255,${0.28 + 0.6 * act})`;
+    ctx.beginPath(); ctx.arc(x0 + i * gap, y, r * (1 + 0.5 * act), 0, TAU); ctx.fill();
+  }
+  ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 2 * K;
+  ctx.beginPath(); ctx.arc(x0 + pos * gap, y, r * 2.4, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+function vignette() {
+  const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+// ------------------------------------------------------------------ stories
+const STORIES = {};
+
+STORIES.anatomy = () => {
+  const g = new THREE.Group(); scene.add(g);
+  const SC = 0.8; g.scale.setScalar(SC);
+  const rim = lens(g, 0x6fa8ff);
+  const raw = photoDisc(RAW); raw.position.z = 0.0; g.add(raw);
+  const clip = new THREE.Plane(new THREE.Vector3(-1, 0, 0), -10);
+  const enh = photoDisc(ENH, { clippingPlanes: [clip] }); enh.position.z = 0.004; g.add(enh);
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 1), new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  bar.position.z = 0.05; g.add(bar);
+  const barWide = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1), new THREE.MeshBasicMaterial({ color: 0x3d8bd9, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  barWide.position.z = 0.045; g.add(barWide);
+  const ves = glowDisc(LY.vessels, 0xff8f80); g.add(ves);
+  const exu = glowDisc(LY.exudates, 0xffd640); g.add(exu);
+  const red = glowDisc(LY.redlesions, 0xff3b30); g.add(red);
+  const pts = TOPO.points;
+  const bif = new THREE.InstancedMesh(new THREE.SphereGeometry(0.042, 14, 10), glow(0x7fe0b0, 1.1), pts.length);
+  const bifR = pts.map(() => rnd()); g.add(bif);
+
+  const at = (uv, z = 0.02) => () => g.localToWorld(uv2local(uv[0], uv[1], z));
+  const LBL = {
+    bif: { anchor: at(LM.branch_point, 0.05), title: 'Vessel bifurcation', sub: 'branch points feed the topology', color: '#7fe0b0' },
+    ves: { anchor: at(LM.vessel, 0.05), title: 'Retinal vessels', sub: 'arcades of the vascular tree', color: '#ff8f80' },
+    od: { anchor: at(LM.optic_disc), title: 'Optic disc', sub: 'vessels enter the retina here', color: '#f2c14e' },
+    exu: { anchor: at(LM.exudate, 0.05), title: 'Hard exudates', sub: 'bright lipid deposits', color: '#ffd640' },
+    fov: { anchor: at(LM.fovea), title: 'Macula / fovea', sub: 'centre of sharp vision', color: '#9cc4ff' },
+    red: { anchor: at(LM.red_lesion, 0.05), title: 'Red lesions', sub: 'haemorrhages, microaneurysms', color: '#ff5a4e' },
+  };
+  // world anchors at rest pose, to aim the camera
+  g.rotation.set(-0.32, 0, 0); g.updateMatrixWorld(true);
+  const A = Object.fromEntries(Object.entries(LBL).map(([k, L]) => [k, L.anchor().toArray()]));
+  const view = (p, dz, dx = 0.9, dy = 0.15) => ({ tgt: [p[0] + dx, p[1] + dy, p[2]], cam: [p[0] + dx - 0.6, p[1] + dy + 0.9, p[2] + dz] });
+  const OV = { cam: [0, 0.5, 13.8], tgt: [0, 0, 0] };
+  const off = [0, 0, -1, -1];
+  const init = { rx: -1.52, ry: 0.9, gz: -7, wipe: 0, ves: 0, vl: 0, bif: 0, exu: 0, red: 0, ll: 0, rimE: 0.2, orbit: 0, cam: [0, 0.5, 13.8], tgt: [0, 0, 0] };
+  const steps = [
+    { chip: 'Real fundus photograph · Grade 3', dur: 3.6, s: { rx: -0.32, ry: 0, gz: 0, rimE: 1.0, orbit: 0.09, ...OV }, l: {} },
+    { chip: 'Contrast enhancement · CLAHE, circular field', dur: 4.0, s: { wipe: 1, cam: [0, 0.45, 13.0], tgt: [0, 0, 0] }, l: {} },
+    { chip: 'Optic disc · where the vessels enter the retina', dur: 3.4, s: { ...view(A.od, 10.4, -1.0, 0.1), orbit: 0.06 },
+      l: { od: [1, 0, 0.66, 0.3] } },
+    { chip: 'Vascular tree · vessels and bifurcations', dur: 3.6, s: { ves: 1, vl: 0.55, bif: 1, cam: [0.9, 1.3, 12.6], tgt: [0.7, 0.05, 0], orbit: 0.08 },
+      l: { od: [1, 1, 0.74, 0.62], ves: [1, 0, 0.74, 0.42], bif: [1, 0, 0.74, 0.2] } },
+    { chip: 'Macula and fovea · centre of sharp vision', dur: 3.4, s: { ves: 0.3, vl: 0.25, bif: 0, ...view(A.fov, 9.4, 0.9, 0.1), orbit: 0.06 },
+      l: { od: off, ves: off, bif: off, fov: [1, 0, 0.66, 0.3] } },
+    { chip: 'Lesions of diabetic retinopathy', dur: 3.6, s: { ves: 0, vl: 0, exu: 1, red: 1, ll: 0.6, cam: [-0.9, 1.3, 12.6], tgt: [-0.7, 0.05, 0], orbit: 0.08 },
+      l: { fov: [1, 1, 0.26, 0.45], exu: [1, 0, 0.26, 0.2], red: [1, 0, 0.26, 0.72] } },
+    { chip: 'The structures a grader reads', dur: 3.4, s: { exu: 0, red: 0, ll: 0, ...OV, orbit: 0.11 },
+      l: { bif: [1, 0, 0.765, 0.2], ves: [1, 0, 0.765, 0.38], od: [1, 0, 0.765, 0.56],
+           exu: [1, 0, 0.235, 0.2], fov: [1, 0, 0.235, 0.45], red: [1, 0, 0.235, 0.7] } },
+  ];
+  const apply = (S, ctxInfo) => {
+    g.rotation.set(S.rx, S.ry, 0); g.position.z = S.gz;
+    rim.material.emissiveIntensity = S.rimE;
+    // wipe: the enhanced image is revealed left to right by a scanning bar
+    const c = lerp(-RAD - 0.4, RAD + 0.4, S.wipe);
+    g.updateMatrixWorld(true);
+    const nW = new THREE.Vector3(-1, 0, 0).transformDirection(g.matrixWorld);
+    const pW = g.localToWorld(new THREE.Vector3(c, 0, 0));
+    clip.setFromNormalAndCoplanarPoint(nW, pW);
+    const scan = ctxInfo.k === 1 && ctxInfo.tr ? bump(ctxInfo.u * 1.08) : 0;
+    const half = Math.sqrt(Math.max(0, RAD * RAD - c * c));
+    [bar, barWide].forEach(b => { b.position.x = c; b.scale.y = Math.max(0.001, 2 * half); });
+    bar.material.opacity = scan; barWide.material.opacity = scan * 0.35;
+    // highlighted layers rise above the photograph (hologram effect)
+    ves.material.opacity = S.ves; ves.position.z = 0.01 + S.vl;
+    exu.material.opacity = S.exu; red.material.opacity = S.red;
+    exu.position.z = 0.01 + S.ll; red.position.z = 0.02 + S.ll * 1.25;
+    const pul = 1 + 0.35 * hump((ctxInfo.phi * 2) % 1);
+    pts.forEach(([u, v], i) => {
+      const s = ease(clamp(S.bif * 1.6 - bifR[i] * 0.6)) * (S.bif > 0.99 ? pul : 1);
+      bif.setMatrixAt(i, new THREE.Matrix4().makeScale(Math.max(s, 1e-4), Math.max(s, 1e-4), Math.max(s, 1e-4)).setPosition(uv2local(u, v, 0.03 + S.vl)));
+    });
+    bif.instanceMatrix.needsUpdate = true;
+  };
+  return { init, steps, apply, labels: LBL, bloom: [0.32, 0.35, 0.82] };
+};
+
+STORIES.extraction = () => {
+  const layers = [
+    { tex: ENH, title: '1. Enhanced fundus', sub: 'CLAHE contrast, circular field', color: '#f2c14e', photo: true },
+    { tex: LY.vessels, title: '2. Vessel segmentation', sub: 'Frangi vesselness', color: '#e8f1ff', tint: 0xffffff },
+    { tex: LY.exudates, title: '3. Bright lesions', sub: 'hard exudates', color: '#ffd640', tint: 0xffe070 },
+    { tex: LY.redlesions, title: '4. Red lesions', sub: 'haemorrhages, microaneurysms', color: '#ff5a4e', tint: 0xff5040 },
+    { tex: LY.skeleton_only, title: '5. Skeleton + branch points', sub: 'branch points = point cloud', color: '#7fe0b0', tint: 0xffffff },
+  ];
+  const BASE = new THREE.Vector3(-1.9, -2.5, 0), STEP = 1.38, SC = 0.5, TILT = -1.28;
+  layers.forEach((L, k) => {
+    const g = new THREE.Group(); g.rotation.x = TILT; g.scale.setScalar(SC); scene.add(g);
+    if (L.photo) { lens(g, 0xf2c14e); L.disc = photoDisc(L.tex); g.add(L.disc); }
+    else {
+      L.glass = new THREE.Mesh(new THREE.CircleGeometry(RAD, 140), new THREE.MeshStandardMaterial({ color: 0x14304f, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      L.glass.position.z = -0.01; g.add(L.glass);
+      L.disc = glowDisc(L.tex, L.tint); g.add(L.disc);
+      L.edge = new THREE.Mesh(new THREE.TorusGeometry(RAD, 0.035, 8, 200), new THREE.MeshBasicMaterial({ color: new THREE.Color(L.color), transparent: true, opacity: 0 }));
+      g.add(L.edge);
+    }
+    L.g = g;
+  });
+  // branch points, Rips balls, edges and triangles live on the skeleton layer
+  const sk = layers[4].g, pts = TOPO.points, N = pts.length;
+  const P3 = pts.map(([u, v]) => uv2local(u, v, 0.04));
+  const nodes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 14, 10), glow(0x9ff5cc, 1.0), N); sk.add(nodes);
+  const balls = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: 0x2fbf7f, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }), N);
+  sk.add(balls);
+  const edgeGeo = new THREE.BufferGeometry();
+  const edges = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.95 })); sk.add(edges);
+  const triGeo = new THREE.BufferGeometry();
+  const tris = new THREE.Mesh(triGeo, new THREE.MeshBasicMaterial({ color: 0x2fbf7f, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })); sk.add(tris);
+  const D = pts.map(a => pts.map(b => Math.hypot(a[0] - b[0], a[1] - b[1])));
+  const popR = pts.map(() => rnd());
+  const LBL = {};
+  layers.forEach((L, k) => { LBL['l' + k] = { anchor: () => L.g.localToWorld(new THREE.Vector3(RAD, 0, 0)), title: L.title, sub: L.sub, color: L.color }; });
+  const hub = pts.reduce((b, p, i) => (Math.hypot(p[0] - 0.3, p[1] - 0.3) < Math.hypot(pts[b][0] - 0.3, pts[b][1] - 0.3) ? i : b), 0);
+  LBL.rips = { anchor: () => sk.localToWorld(P3[hub].clone()), title: 'Vietoris–Rips filtration', sub: 'edges join points closer than ε', color: '#7fe0b0' };
+  const auto = [1, 0, -1, -1], off = [0, 0, -1, -1];
+  const OV = { cam: [0.7, 3.3, 12.8], tgt: [0.5, 0.15, 0] };
+  const init = { lv1: 0, lv2: 0, lv3: 0, lv4: 0, op1: 0, op2: 0, op3: 0, op4: 0, op0: 0, gy: -4, spin: -1.2, nodes: 0, eps: 0, panel: 0, dimO: 0, orbit: 0, cam: [0.7, 3.3, 12.8], tgt: [0.5, 0.15, 0] };
+  const TOP = BASE.y + 4 * STEP;
+  const steps = [
+    { chip: 'Enhanced fundus · the input of the extraction', dur: 3.4, s: { op0: 1, gy: 0, spin: 0, orbit: 0.07, cam: [0.4, 2.4, 10.2], tgt: [-0.6, -1.4, 0] }, l: { l0: auto } },
+    { chip: 'Vessel segmentation', dur: 3.2, s: { lv1: 1, op1: 1, cam: [0.5, 2.8, 11.2], tgt: [-0.2, -0.9, 0] }, l: { l0: [1, 1, -1, -1], l1: auto } },
+    { chip: 'Bright lesions · hard exudates', dur: 3.2, s: { lv2: 2, op2: 1, cam: [0.6, 3.0, 11.8], tgt: [0.1, -0.4, 0] }, l: { l1: [1, 1, -1, -1], l2: auto } },
+    { chip: 'Red lesions · haemorrhages and microaneurysms', dur: 3.2, s: { lv3: 3, op3: 1, ...OV }, l: { l2: [1, 1, -1, -1], l3: auto } },
+    { chip: 'Skeleton and branch points', dur: 3.4, s: { lv4: 4, op4: 1, nodes: 1, ...OV }, l: { l3: [1, 1, -1, -1], l4: auto } },
+    { chip: 'From branch points to topology · persistent homology', dur: 4.6,
+      s: { dimO: 1, eps: 0.085, panel: 1, cam: [-1.2, TOP + 8.8, 5.4], tgt: [0.5, TOP - 0.7, -0.5], orbit: 0.05 },
+      l: { l0: off, l1: off, l2: off, l3: off, l4: off, rips: [1, 0, 0.3, 0.17] } },
+    { chip: 'Six descriptors per image · total persistence, entropy, long bars (H0, H1)', dur: 3.8,
+      s: { dimO: 0, eps: 0, panel: 0, ...OV, orbit: 0.09 },
+      l: { rips: off, l0: auto, l1: auto, l2: auto, l3: auto, l4: auto } },
+  ];
+  let curEps = 0, curPanel = 0;
+  const apply = (S, info) => {
+    const dimF = 1 - 0.78 * S.dimO;
+    layers.forEach((L, k) => {
+      const lv = k === 0 ? 0 : S['lv' + k], op = k === 0 ? S.op0 : S['op' + k];
+      L.g.position.set(BASE.x, BASE.y + lv * STEP + (k === 0 ? S.gy : 0), BASE.z);
+      L.g.rotation.set(TILT, 0, k === 0 ? S.spin : 0);
+      const o = op * (k === 4 ? 1 : dimF);
+      if (L.photo) { L.disc.material.opacity = o; L.disc.material.emissiveIntensity = 0.45 * o + 0.1; }
+      else { L.disc.material.opacity = o; L.glass.material.opacity = 0.3 * o; L.edge.material.opacity = 0.9 * o; }
+    });
+    // branch points pop in
+    const pul = 1 + 0.3 * hump((info.phi * 2) % 1);
+    for (let i = 0; i < N; i++) {
+      const s = Math.max(1e-4, ease(clamp(S.nodes * 1.6 - popR[i] * 0.6)) * (S.nodes > 0.99 && S.eps < 0.01 ? pul : 1));
+      nodes.setMatrixAt(i, new THREE.Matrix4().makeScale(s, s, s).setPosition(P3[i]));
+    }
+    nodes.instanceMatrix.needsUpdate = true;
+    // filtration at scale eps (normalised to the image width): balls of radius eps/2, edges d <= eps, triangles
+    const eps = S.eps; curEps = eps; curPanel = S.panel;
+    const r = Math.max(1e-4, eps * RAD);          // eps/2 in uv -> eps/2 * 2RAD local units
+    for (let i = 0; i < N; i++) balls.setMatrixAt(i, new THREE.Matrix4().makeScale(r, r, 1).setPosition(P3[i].x, P3[i].y, 0.02));
+    balls.instanceMatrix.needsUpdate = true; balls.visible = eps > 0.002;
+    const ev = [], tv = [];
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (D[i][j] <= eps) {
+      ev.push(P3[i].x, P3[i].y, 0.05, P3[j].x, P3[j].y, 0.05);
+      for (let k = j + 1; k < N; k++) if (D[i][k] <= eps && D[j][k] <= eps) tv.push(P3[i].x, P3[i].y, 0.03, P3[j].x, P3[j].y, 0.03, P3[k].x, P3[k].y, 0.03);
+    }
+    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ev, 3));
+    triGeo.setAttribute('position', new THREE.Float32BufferAttribute(tv, 3));
+  };
+  const overlay = () => {   // persistence barcode computed with GUDHI on these branch points
+    if (curPanel <= 0.002) return;
+    const x0 = W * 0.6, y0 = H * 0.15, w = W * 0.35, h = H * 0.7, EM = TOPO.max_edge;
+    ctx.save(); ctx.globalAlpha = curPanel;
+    ctx.fillStyle = 'rgba(6,14,28,0.84)'; roundRect(x0, y0, w, h, 14 * K); ctx.fill();
+    ctx.strokeStyle = 'rgba(127,224,176,0.6)'; ctx.lineWidth = 1.4 * K; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.font = `600 ${24 * K}px ${FONT}`; ctx.textBaseline = 'middle';
+    ctx.fillText('Persistence barcode', x0 + 26 * K, y0 + 36 * K);
+    ctx.fillStyle = '#c9dbf2'; ctx.font = `${16 * K}px ${FONT}`;
+    ctx.fillText('computed with GUDHI on the branch points of this image', x0 + 26 * K, y0 + 64 * K);
+    const ax0 = x0 + 64 * K, ax1 = x0 + w - 30 * K, sx = e => ax0 + (ax1 - ax0) * e / EM;
+    const H1 = TOPO.H1, H0 = TOPO.H0.slice(0, 22);
+    let y = y0 + 104 * K; const bh = 9 * K, gap = 5 * K;
+    const group = (bars, col, name) => {
+      ctx.fillStyle = col; ctx.font = `700 ${16 * K}px ${FONT}`; ctx.fillText(name, x0 + 22 * K, y + 4 * K);
+      bars.forEach(([b, d]) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(sx(b), y, sx(d) - sx(b), bh);
+        if (curEps > b) { ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8 * K; ctx.fillRect(sx(b), y, sx(Math.min(d, curEps)) - sx(b), bh); ctx.shadowBlur = 0; }
+        y += bh + gap;
+      });
+      y += 14 * K;
+    };
+    group(H1, '#f2c14e', 'H1'); group(H0, '#7fe0b0', 'H0');
+    // axis and the moving scale cursor
+    const yb = y0 + h - 44 * K;
+    ctx.strokeStyle = 'rgba(201,219,242,0.6)'; ctx.lineWidth = 1.2 * K;
+    ctx.beginPath(); ctx.moveTo(ax0, yb); ctx.lineTo(ax1, yb); ctx.stroke();
+    ctx.fillStyle = '#c9dbf2'; ctx.font = `${15 * K}px ${FONT}`;
+    ctx.fillText('scale ε  →', ax1 - 80 * K, yb + 20 * K);
+    ctx.fillText('0', ax0 - 4 * K, yb + 20 * K);
+    const cx = sx(curEps);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2 * K; ctx.setLineDash([6 * K, 5 * K]);
+    ctx.beginPath(); ctx.moveTo(cx, y0 + 92 * K); ctx.lineTo(cx, yb); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ffffff'; ctx.font = `700 ${18 * K}px ${FONT}`; ctx.fillText('ε', cx - 5 * K, y0 + 84 * K);
+    ctx.restore();
+  };
+  // idle: the scale breathes around its value so the bars keep growing and shrinking
+  const idle = (S, phi) => { if (S.panel > 0.99) S.eps = S.eps + 0.05 * hump(phi); };
+  return { init, steps, apply, overlay, idle, labels: LBL, bloom: [0.34, 0.35, 0.8] };
+};
+
+// ------------------------------------------------------------------ engine
+const story = STORIES[STORY]();
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), ...story.bloom));
+composer.addPass(new OutputPass());
+
+const full = [];   // complete states and label maps per step
+{
+  let s = { ...story.init }, l = {};
+  for (const st of story.steps) { s = { ...s, ...st.s }; l = { ...l, ...st.l }; full.push({ s, l }); }
+}
+const mix = (A, B, u) => {
+  const o = {};
+  for (const k of Object.keys(B)) {
+    const a = A[k] ?? B[k], b = B[k];
+    o[k] = Array.isArray(b) ? b.map((x, i) => lerp(a[i], x, u)) : lerp(a, b, u);
+  }
+  return o;
+};
+const NONE = [0, 0, -1, -1];
+window.steps = story.steps.map(s => s.dur);
+window.render = (k, u, phi) => {
+  // k: step; transition progress u in [0, 1] (phi = 0), or idle phase phi in [0, 1) (u = 1)
+  const tr = phi === 0 && u < 1;
+  const A = k === 0 ? { s: story.init, l: {} } : full[k - 1], B = full[k];
+  const e = ease(u);
+  const S = mix(A.s, B.s, e);
+  if (!tr && story.idle) story.idle(S, phi);
+  // camera with a gentle idle orbit around the target
+  const tgt = new THREE.Vector3(...S.tgt), rel = new THREE.Vector3(...S.cam).sub(tgt);
+  rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), (S.orbit || 0) * Math.sin(TAU * phi));
+  rel.y += 0.25 * (S.orbit || 0) * (1 - Math.cos(TAU * phi));
+  camera.position.copy(tgt).add(rel); camera.lookAt(tgt);
+  drift(phi);
+  story.apply(S, { k, u, phi, tr });
+  scene.updateMatrixWorld(true);
+  composer.render();
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(renderer.domElement, 0, 0);
+  vignette();
+  if (story.overlay) story.overlay();
+  const ids = new Set([...Object.keys(A.l), ...Object.keys(B.l)]);
+  const pulse = hump((phi * 2) % 1);
+  for (const id of ids) {
+    const a = A.l[id] || NONE, b = B.l[id] || NONE;
+    const appearing = b[0] > a[0];
+    const v = lerp(a[0], b[0], appearing ? clamp((u - 0.3) / 0.7) : clamp(u / 0.5));
+    const pos = (a[2] < 0 || b[2] < 0) ? [b[2] < 0 ? -1 : b[2], b[3]] : [lerp(a[2], b[2], e), lerp(a[3], b[3], e)];
+    label(story.labels[id], [v, lerp(a[1], b[1], e), pos[0], pos[1]], pulse);
+  }
+  const n = story.steps.length;
+  if (tr && k > 0) { chip(story.steps[k - 1].chip, k - 1, n, clamp(1 - u * 2.5)); chip(story.steps[k].chip, k, n, clamp((u - 0.4) / 0.4)); }
+  else chip(story.steps[k].chip, k, n, k === 0 && tr ? clamp((u - 0.4) / 0.4) : 1);
+  dots(n, tr ? k - 1 + e : k);
+  return out.toDataURL('image/jpeg', 0.93);
+};
+window.render(0, 0.5, 0);
+window.__done = true;
+</script></body></html>

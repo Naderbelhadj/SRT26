@@ -131,11 +131,20 @@ function barChart(slide, x, y, w, h, labels, series, opts) {
 }
 
 
-function animSlide(title, tag, color, name, head, items, caption) {
-  // a large looping 3D animation with a short reading guide on the right
+function storySlide(title, tag, color, story, head, items, caption) {
+  // click-driven 3D story: per step a transition video (plays once) and an idle loop that waits for the next
+  // click; add_motion.py turns the objectName tags into the click sequence
   const s = content(title, tag, color, '');
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 1.35, w: 9.25, h: 5.2, rectRadius: 0.06, fill: { color: '0B1A2E' }, line: { color: '0B1A2E' } });
-  video3d(s, name, 0.6, 1.35 + (5.2 - 9.25 * 9 / 16) / 2, 9.25, 9.25 * 9 / 16);
+  const dir = path.join(FIG, 'story');
+  const man = JSON.parse(fs.readFileSync(path.join(dir, `${story}_manifest.json`), 'utf8'));
+  const vw = 9.25, vh = vw * 9 / 16, vx = 0.6, vy = 1.35 + (5.2 - vh) / 2;
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: vx, y: 1.35, w: vw, h: 5.2, rectRadius: 0.06, fill: { color: '0B1A2E' }, line: { color: '0B1A2E' } });
+  for (const m of man) {
+    const poster = path.join(dir, m.file.replace('.mp4', '_poster.png'));
+    s.addMedia({ type: 'video', path: path.join(dir, m.file), x: vx, y: vy, w: vw, h: vh,
+      objectName: `story|${story}|${m.step}|${m.kind}|${m.ms}`,
+      cover: 'data:image/png;base64,' + fs.readFileSync(poster).toString('base64') });
+  }
   card(s, 10.05, 1.35, 2.7, 5.2, head, items, color, C.light, { size: 13, headSize: 16 });
   s.addText(caption, { x: 0.6, y: 6.6, w: 12.15, h: 0.35, fontFace: BF, fontSize: 11, italic: true, color: C.gray, margin: 0, isTextBox: true });
   return s;
@@ -221,10 +230,10 @@ section('1', 'Context and Problem', 'Why grading diabetic retinopathy is a safet
 }
 
 // retina anatomy (3D, labelled)
-animSlide('Anatomy of the retina and the lesions of DR', 'C', C.navy, '3d_anatomy', 'Key structures',
-  ['Optic disc: entry of the vessels', 'Vascular tree and its bifurcations', 'Macula and fovea: sharp vision',
-   { text: 'Hard exudates (bright)', o: { color: C.orange } }, { text: 'Haemorrhages, microaneurysms (red)', o: { color: C.red } }],
-  'Real fundus image (Grade 3), contrast-enhanced and rendered in 3D; landmarks located on the image.');
+storySlide('Anatomy of the retina and the lesions of DR', 'C', C.navy, 'anatomy', 'One click per step',
+  ['1  Contrast enhancement', '2  Optic disc', '3  Vessels and bifurcations', '4  Macula and fovea',
+   { text: '5  Exudates and red lesions', o: { color: C.red } }, '6  All structures'],
+  'Real fundus image (Grade 3), contrast-enhanced and rendered in 3D; landmarks located on the image. Each click plays the next step.');
 
 // 6 safety
 {
@@ -368,10 +377,10 @@ section('4', 'TOPORET', 'A dual-similarity population graph: relations + vessel 
 }
 
 {
-  animSlide('From the retina to features: extraction', 'S', C.S, '3d_extraction', 'Five layers',
-    ['1. Enhanced fundus (CLAHE)', '2. Vessel segmentation', '3. Bright lesions', '4. Red lesions',
-     { text: '5. Skeleton + branch points → topology (H0, H1)', o: { bold: true, color: C.S } }],
-    'Illustration with classical image processing on the same real image. In the thesis, the skeleton and its branch points feed the topological descriptors; lesions are learnt implicitly by the CNN.');
+  storySlide('From the retina to features: extraction', 'S', C.S, 'extraction', 'One click per step',
+    ['1  Vessel segmentation', '2  Bright lesions', '3  Red lesions', '4  Skeleton + branch points',
+     { text: '5  Rips filtration and barcode', o: { bold: true, color: C.S } }, '6  Six descriptors (H0, H1)'],
+    'Classical image processing on the same real image; barcode computed with GUDHI on its branch points. In the thesis, the skeleton feeds the topology; the CNN learns lesions implicitly.');
 }
 
 {
