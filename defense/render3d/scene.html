@@ -1,0 +1,250 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const P = new URLSearchParams(location.search);
+const SCENE = P.get('s') || 'hero';
+const W = +(P.get('w') || 1920), H = +(P.get('h') || 1080);
+const TRANSPARENT = P.get('t') === '1';
+const C = { navy: 0x0b1a2e, navy2: 0x16324f, R: 0x3d8bd9, S: 0x2fbf7f, O: 0x9b6bd1, red: 0xd2453b, gold: 0xf2c14e, white: 0xffffff };
+
+// deterministic random
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: TRANSPARENT, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1.25); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, W / H, 0.1, 200);
+
+function background() {
+  if (TRANSPARENT) return;
+  const cv = document.createElement('canvas'); cv.width = 16; cv.height = 512;
+  const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0, '#16324f'); gr.addColorStop(1, '#060d18'); g.fillStyle = gr; g.fillRect(0, 0, 16, 512);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+}
+function lights(k = 1) {
+  scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x0b1a2e, 0.9 * k));
+  const d = new THREE.DirectionalLight(0xffffff, 2.2 * k); d.position.set(5, 9, 7); d.castShadow = true;
+  d.shadow.mapSize.set(2048, 2048); d.shadow.camera.left = -12; d.shadow.camera.right = 12; d.shadow.camera.top = 12; d.shadow.camera.bottom = -12;
+  scene.add(d);
+  const r = new THREE.DirectionalLight(0x7fb2ff, 0.8 * k); r.position.set(-8, 3, -6); scene.add(r);
+}
+const glow = (c, e = 1.2) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.35, metalness: 0.1 });
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.45, metalness: 0.15 }, o));
+
+// ------------------------------------------------------------------ retina
+function retinaTexture() {
+  const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  let gr = g.createRadialGradient(S * 0.5, S * 0.5, 10, S * 0.5, S * 0.5, S * 0.5);
+  gr.addColorStop(0, '#d9662f'); gr.addColorStop(0.7, '#b8401f'); gr.addColorStop(1, '#4a1208');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${120 + rnd() * 80},${30 + rnd() * 30},${10},${0.05 + rnd() * 0.06})`; g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 3, 2 + rnd() * 3); }
+  gr = g.createRadialGradient(S * 0.40, S * 0.5, 4, S * 0.40, S * 0.5, S * 0.11);   // macula
+  gr.addColorStop(0, 'rgba(70,15,5,0.85)'); gr.addColorStop(1, 'rgba(70,15,5,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  gr = g.createRadialGradient(S * 0.68, S * 0.5, 4, S * 0.68, S * 0.5, S * 0.075);  // optic disc
+  gr.addColorStop(0, '#fff7d6'); gr.addColorStop(0.6, '#f2c14e'); gr.addColorStop(1, 'rgba(242,193,78,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const RAD = 4.2, DEPTH = 0.9;
+const surfZ = (x, y) => DEPTH * (x * x + y * y) / (RAD * RAD);
+function vesselTree(group, color, width = 0.06) {
+  const disc = new THREE.Vector2(RAD * 0.36, 0);
+  const curves = [];
+  function grow(p, ang, len, w, depth) {
+    const pts = [p.clone()]; let a = ang, q = p.clone();
+    const n = 7;
+    for (let i = 0; i < n; i++) { a += (rnd() - 0.5) * 0.35; q = q.clone().add(new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(len / n)); if (q.length() > RAD * 0.97) break; pts.push(q); }
+    if (pts.length < 2) return;
+    curves.push({ pts, w });
+    if (depth > 0) {
+      const end = pts[pts.length - 1];
+      const mid = pts[Math.floor(pts.length / 2)];
+      grow(end, a + 0.45 + rnd() * 0.3, len * 0.72, w * 0.72, depth - 1);
+      grow(end, a - 0.45 - rnd() * 0.3, len * 0.72, w * 0.72, depth - 1);
+      if (depth > 1) grow(mid, a + (rnd() < 0.5 ? 1 : -1) * (0.9 + rnd() * 0.4), len * 0.5, w * 0.6, depth - 2);
+    }
+  }
+  // superior and inferior arcades curving around the macula, plus nasal branches
+  grow(disc, Math.PI * 0.62, 1.7, width, 4); grow(disc, -Math.PI * 0.62, 1.7, width, 4);
+  grow(disc, Math.PI * 0.78, 1.3, width * 0.8, 3); grow(disc, -Math.PI * 0.78, 1.3, width * 0.8, 3);
+  grow(disc, Math.PI * 0.15, 1.2, width * 0.7, 3); grow(disc, -Math.PI * 0.15, 1.2, width * 0.7, 3);
+  const m = new THREE.MeshStandardMaterial({ color, emissive: 0x3a0603, emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.05 });
+  for (const c of curves) {
+    const v3 = c.pts.map(p => new THREE.Vector3(p.x, p.y, surfZ(p.x, p.y) + c.w * 0.6));
+    const curve = new THREE.CatmullRomCurve3(v3);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, c.w, 8, false), m);
+    group.add(tube);
+  }
+  return disc;
+}
+function retina(group, grade = 3) {
+  const geo = new THREE.CircleGeometry(RAD, 160, 0, Math.PI * 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setZ(i, surfZ(pos.getX(i), pos.getY(i)));
+  geo.computeVertexNormals();
+  const dish = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: TEX[grade], roughness: 0.75, emissive: 0xffffff,
+    emissiveMap: TEX[grade], emissiveIntensity: 0.35, side: THREE.DoubleSide }));
+  dish.receiveShadow = true; group.add(dish);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(RAD, 0.07, 16, 200), mat(0x1c2b40, { metalness: 0.6, roughness: 0.3 }));
+  rim.position.z = DEPTH; group.add(rim);
+  return group;
+}
+
+// ------------------------------------------------------------------ scenes
+const loader = new THREE.TextureLoader();
+const TEX = await Promise.all([0,1,2,3,4].map(g => loader.loadAsync(`img/f${g}.png`)));
+TEX.forEach(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; });
+const S = {};
+S.hero = () => {
+  background(); lights(1.0);
+  const g = retina(new THREE.Group(), 3); g.rotation.set(-0.35, -0.6, 0.05); g.scale.setScalar(0.8); g.position.set(3.5, 0.1, 0); scene.add(g);
+  [[C.R, 0.2, 2.4, 0.26], [C.S, -0.35, 1.55, 0.21], [C.O, 0.35, 0.85, 0.17]].forEach(([c, x, y, r]) => {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), glow(c, 0.9)); s.position.set(x, y, 1.2); scene.add(s);
+  });
+  camera.position.set(0, 0, 13); camera.lookAt(0, 0, 0);
+  return { strength: 0.55, radius: 0.5, threshold: 0.75 };
+};
+S.graph = () => {   // population graph of real fundus images (illustrative layout)
+  background(); lights(0.9);
+  const cols = [0x4fb3ff, 0x5fd49a, 0xf2c14e, 0xf08a3c, 0xe2463b];
+  const nodes = [];
+  for (let i = 0; i < 70; i++) {
+    const grade = Math.min(4, Math.floor(Math.pow(rnd(), 1.3) * 5));
+    const t = grade / 4 * Math.PI * 1.25 - 0.55;
+    const p = new THREE.Vector3(Math.cos(t) * 4.4 + (rnd() - 0.5) * 2.0, (rnd() - 0.5) * 2.4, Math.sin(t) * 3.0 + (rnd() - 0.5) * 2.0);
+    nodes.push({ p, grade });
+    const sz = 0.62;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX[grade], transparent: true }));
+    sp.position.copy(p); sp.scale.set(sz, sz, 1); scene.add(sp);
+    const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex(cols[grade]), transparent: true, depthWrite: false }));
+    ring.position.copy(p); ring.scale.set(sz * 1.22, sz * 1.22, 1); scene.add(ring);
+  }
+  const pts = [];
+  nodes.forEach((a, i) => nodes.map((b, j) => [a.p.distanceTo(b.p), j]).filter(([, j]) => j !== i)
+    .sort((x, y) => x[0] - y[0]).slice(0, 3).forEach(([, j]) => pts.push(a.p, nodes[j].p)));
+  scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: 0x9cc4ff, transparent: true, opacity: 0.35 })));
+  camera.position.set(0, 3.8, 12.5); camera.lookAt(0, -0.2, 0);
+  return { strength: 0.35, radius: 0.4, threshold: 0.85 };
+};
+function ringTex(color) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+  g.strokeStyle = '#' + color.toString(16).padStart(6, '0'); g.lineWidth = 14; g.shadowColor = g.strokeStyle; g.shadowBlur = 18;
+  g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.stroke();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+S.topology = () => {   // filtration as three stacked layers of growing balls
+  background(); lights(1.0);
+  const pts = [[-1.2, 0.2], [-0.4, 1.1], [0.7, 0.9], [1.1, -0.2], [0.2, -1.0], [-0.9, -0.8], [2.4, 0.4], [-2.4, -0.3]];
+  const eps = [0.25, 0.55, 0.9];
+  eps.forEach((e, k) => {
+    const g = new THREE.Group(); g.position.set((k - 1) * 0.6, (k - 1) * 2.3, -(k - 1) * 1.2); scene.add(g);
+    const plate = new THREE.Mesh(new RoundedBoxGeometry(6.6, 0.08, 3.6, 4, 0.04), mat(0x15304d, { transparent: true, opacity: 0.85, metalness: 0.3 }));
+    g.add(plate);
+    if (k === 0) {
+      const f = new THREE.Mesh(new THREE.CircleGeometry(1.7, 96), new THREE.MeshStandardMaterial({ map: TEX[2], transparent: true, roughness: 0.8, emissive: 0xffffff, emissiveMap: TEX[2], emissiveIntensity: 0.3 }));
+      f.rotation.x = -Math.PI / 2; f.position.set(-1.4, 0.06, 0); g.add(f);
+    }
+    pts.forEach(([x, z]) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), glow(0xffffff, 0.6)); p.position.set(x, 0.12, z * 1.2); g.add(p);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(e, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: C.S, transparent: true, opacity: 0.18, roughness: 0.2, depthWrite: false }));
+      ball.position.set(x, 0.05, z * 1.2); g.add(ball);
+    });
+    // edges whose length < 2 eps
+    const ls = [];
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+      const a = new THREE.Vector3(pts[i][0], 0.13, pts[i][1] * 1.2), b = new THREE.Vector3(pts[j][0], 0.13, pts[j][1] * 1.2);
+      if (a.distanceTo(b) < 2 * e) ls.push(a, b);
+    }
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ls), new THREE.LineBasicMaterial({ color: k === 1 ? 0xf2c14e : 0x7fe0b0 })));
+  });
+  camera.position.set(6.5, 4.2, 10); camera.lookAt(0, 0, 0);
+  return { strength: 0.45, radius: 0.4, threshold: 0.6 };
+};
+S.ordinal = () => {   // CORAL: ordered grades as a staircase with threshold planes
+  background(); lights(1.0);
+  const cols = [0x4fb3ff, 0x5fd49a, 0xf2c14e, 0xf08a3c, 0xe2463b];
+  for (let k = 0; k < 5; k++) {
+    const h = 0.6 + k * 0.6;
+    const b = new THREE.Mesh(new RoundedBoxGeometry(1.4, h, 1.4, 4, 0.08), mat(cols[k], { roughness: 0.3 }));
+    b.position.set((k - 2) * 1.75, h / 2 - 1.5, 0); b.castShadow = b.receiveShadow = true; scene.add(b);
+    if (k < 4) {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 4.2), glow(0xffffff, 1.6));
+      pl.position.set((k - 2) * 1.75 + 0.875, 0.4, 0.75); scene.add(pl);
+    }
+  }
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.3 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.5; floor.receiveShadow = true; scene.add(floor);
+  camera.position.set(3.5, 3.2, 10.5); camera.lookAt(0, -0.2, 0);
+  return { strength: 0.35, radius: 0.3, threshold: 0.75 };
+};
+S.pipeline = () => {   // six stages as slabs
+  background(); lights(1.0);
+  const cols = [0x8a97a8, 0x8a97a8, C.S, 0xe3a24a, C.R, C.O];
+  for (let k = 0; k < 6; k++) {
+    const b = new THREE.Mesh(new RoundedBoxGeometry(1.5, 2.2, 0.35, 4, 0.08), mat(cols[k], { roughness: 0.28, metalness: 0.25 }));
+    b.position.set((k - 2.5) * 2.05, 0, 0); b.rotation.y = -0.25; b.castShadow = true; scene.add(b);
+    if (k < 5) {
+      const a = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.5, 12), glow(0xffffff, 1.2));
+      a.rotation.z = Math.PI / 2; a.position.set((k - 2.5) * 2.05 + 1.02, 0, 0.1); scene.add(a);
+      const h = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 16), glow(0xffffff, 1.2));
+      h.rotation.z = -Math.PI / 2; h.position.set((k - 2.5) * 2.05 + 1.32, 0, 0.1); scene.add(h);
+    }
+  }
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.3 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.15; floor.receiveShadow = true; scene.add(floor);
+  camera.position.set(1.5, 3.3, 12); camera.lookAt(0, -0.2, 0);
+  return { strength: 0.35, radius: 0.3, threshold: 0.8 };
+};
+S.evidence = () => {   // three pillars on a retrospective base, below a translucent prospective ceiling
+  background(); lights(1.0);
+  const base = new THREE.Mesh(new RoundedBoxGeometry(9, 0.45, 3.4, 4, 0.1), mat(0x2fbf7f, { roughness: 0.4 }));
+  base.position.y = -1.6; base.receiveShadow = true; scene.add(base);
+  [[C.R, -3, 2.6], [C.S, 0, 2.9], [C.O, 3, 2.4]].forEach(([c, x, h]) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, h, 48), mat(c, { roughness: 0.3, metalness: 0.2 }));
+    p.position.set(x, -1.4 + h / 2, 0); p.castShadow = true; scene.add(p);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 16), glow(c, 1.0)); cap.position.set(x, -1.4 + h + 0.3, 0); scene.add(cap);
+  });
+  const ceil = new THREE.Mesh(new RoundedBoxGeometry(9, 0.12, 3.4, 4, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0xe2463b, transparent: true, opacity: 0.22, roughness: 0.2, depthWrite: false }));
+  ceil.position.y = 2.6; scene.add(ceil);
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(9, 0.12, 3.4)), new THREE.LineBasicMaterial({ color: 0xff8a7a }));
+  edge.position.y = 2.6; scene.add(edge);
+  camera.position.set(4.5, 3.5, 11.5); camera.lookAt(0, 0.3, 0);
+  return { strength: 0.45, radius: 0.35, threshold: 0.7 };
+};
+S.closing = () => {   // the five ICDR grades, real images, on a 3D arc
+  background(); lights(1.0);
+  for (let k = 0; k < 5; k++) {
+    const g = retina(new THREE.Group(), k); g.scale.setScalar(0.27);
+    const a = (k - 2) * 0.27; g.position.set(Math.sin(a) * 9, 0, -Math.cos(a) * 9 + 9); g.rotation.y = -a;
+    scene.add(g);
+  }
+  camera.position.set(0, 1.0, 13.5); camera.lookAt(0, 0, 0);
+  return { strength: 0.4, radius: 0.4, threshold: 0.85 };
+};
+
+const bloom = S[SCENE]();
+const SHIFT = +(P.get('shift') || 0);           // fraction of the width: moves the subject to the right
+if (SHIFT) { camera.zoom = +(P.get('zoom') || (SCENE === 'evidence' ? 0.62 : 0.72)); camera.setViewOffset(W, H, -SHIFT * W, 0, W, H); camera.updateProjectionMatrix(); }
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), bloom.strength, bloom.radius, bloom.threshold));
+composer.addPass(new OutputPass());
+composer.render();
+window.__info = {n: scene.children.length, kids: scene.children.map(c => c.type + ':' + (c.children ? c.children.length : 0))}; window.__done = true;
+</script></body></html>

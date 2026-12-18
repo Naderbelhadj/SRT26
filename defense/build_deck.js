@@ -2,11 +2,11 @@ const pptxgen = require('pptxgenjs');
 const fs = require('fs');
 const path = require('path');
 
-const FIG = '/tmp/claude-0/-home-user-SRT26/618f6450-ab76-51da-ba52-60090a9566a0/scratchpad/deckfig';
-const IMG = '/home/user/SRT26/img';
+const FIG = path.join(__dirname, 'assets');            // thesis figures (TikZ, rendered) and 3D renders
+const IMG = path.join(__dirname, '..', 'img');         // real fundus images, logos
 const OUT = process.argv[2] || '/home/user/SRT26/defense/Belhadj_PhD_Defence.pptx';
 const NOTES = JSON.parse(fs.readFileSync(path.join(__dirname, 'notes_fr.json'), 'utf8'));
-function addN(slide) { slide.addNotes(NOTES[n - 1]); }
+function addN(slide) { slide.addNotes(NOTES[n - 1] || ''); }
 
 const C = {
   navy: '16324F', R: '1F4E79', Rf: 'D6E6F5', S: '1B7A4E', Sf: 'D9F0E3', O: '6B3D8C', Of: 'EADCF3',
@@ -23,9 +23,16 @@ pres.title = 'PhD defence - Deep Learning-Based Prediction of Disease Severity U
 
 let n = 0;
 function imgSize(file) {
-  // read PNG header for width/height
+  // width and height of a PNG or JPEG file
   const b = fs.readFileSync(file);
-  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  if (b[0] === 0x89) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  let i = 2;
+  while (i < b.length) {
+    const marker = b[i + 1], len = b.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xc3) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    i += 2 + len;
+  }
+  throw new Error('unknown image size: ' + file);
 }
 function fitImage(slide, file, x, y, w, h, opts = {}) {
   const s = imgSize(file); const r = s.w / s.h;
@@ -54,16 +61,17 @@ function content(title, tag, color, notes) {
   addN(s);
   return s;
 }
-function section(num, title, sub, color, notes) {
+function section(num, title, sub, color, bg) {
   n++;
   const s = pres.addSlide();
-  s.background = { color: C.navy };
-  s.addShape(pres.shapes.OVAL, { x: 0.9, y: 2.55, w: 1.5, h: 1.5, fill: { color }, line: { color: C.white, width: 2 } });
-  s.addText(num, { x: 0.9, y: 2.55, w: 1.5, h: 1.5, fontFace: HF, fontSize: 44, bold: true, color: C.white,
+  s.background = { color: '0B1A2E' };
+  s.addImage({ path: path.join(FIG, bg), x: 0, y: 0, w: W, h: H });
+  s.addShape(pres.shapes.OVAL, { x: 0.9, y: 2.55, w: 1.3, h: 1.3, fill: { color }, line: { color: C.white, width: 2 } });
+  s.addText(num, { x: 0.9, y: 2.55, w: 1.3, h: 1.3, fontFace: HF, fontSize: 40, bold: true, color: C.white,
     align: 'center', valign: 'middle', margin: 0, isTextBox: true });
-  s.addText(title, { x: 2.9, y: 2.45, w: 9.6, h: 1.0, fontFace: HF, fontSize: 40, bold: true, color: C.white,
-    margin: 0, valign: 'middle', isTextBox: true });
-  s.addText(sub, { x: 2.9, y: 3.45, w: 9.6, h: 0.8, fontFace: BF, fontSize: 18, italic: true, color: C.ice,
+  s.addText(title, { x: 0.9, y: 4.05, w: 5.4, h: 1.25, fontFace: HF, fontSize: 34, bold: true, color: C.white,
+    margin: 0, valign: 'top', isTextBox: true });
+  s.addText(sub, { x: 0.9, y: 5.35, w: 5.0, h: 1.0, fontFace: BF, fontSize: 16, italic: true, color: C.ice,
     margin: 0, valign: 'top', isTextBox: true });
   footer(s, true);
   addN(s);
@@ -119,24 +127,19 @@ function barChart(slide, x, y, w, h, labels, series, opts) {
 n++;
 {
   const s = pres.addSlide();
-  s.background = { color: C.navy };
-  s.addImage({ path: path.join(IMG, 'logo_manouba.png'), x: 0.7, y: 0.45, h: 0.95, w: 0.95 * imgSize(path.join(IMG, 'logo_manouba.png')).w / imgSize(path.join(IMG, 'logo_manouba.png')).h });
-  const le = imgSize(path.join(IMG, 'logo_ensi.png'));
-  s.addImage({ path: path.join(IMG, 'logo_ensi.png'), x: W - 0.7 - 0.95 * le.w / le.h, y: 0.45, h: 0.95, w: 0.95 * le.w / le.h });
-  s.addText('University of Manouba  |  National School of Computer Sciences (ENSI)  |  HANALab', {
-    x: 2.2, y: 0.6, w: 8.9, h: 0.6, fontFace: BF, fontSize: 14, color: C.ice, align: 'center', margin: 0, isTextBox: true });
+  s.background = { color: '0B1A2E' };
+  s.addImage({ path: path.join(FIG, '3d_hero.jpg'), x: 0, y: 0, w: W, h: H });
+  const lm = imgSize(path.join(IMG, 'logo_manouba.png')), le = imgSize(path.join(IMG, 'logo_ensi.png'));
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.7, y: 0.45, w: 0.8 * lm.w / lm.h + 0.8 * le.w / le.h + 0.5, h: 1.0, rectRadius: 0.08, fill: { color: 'FFFFFF' }, line: { color: 'FFFFFF' } });
+  s.addImage({ path: path.join(IMG, 'logo_manouba.png'), x: 0.8, y: 0.55, h: 0.8, w: 0.8 * lm.w / lm.h });
+  s.addImage({ path: path.join(IMG, 'logo_ensi.png'), x: 1.0 + 0.8 * lm.w / lm.h + 0.2, y: 0.55, h: 0.8, w: 0.8 * le.w / le.h });
+  s.addText('University of Manouba  |  ENSI  |  HANALab', { x: 0.7, y: 1.6, w: 6.5, h: 0.4, fontFace: BF, fontSize: 14, color: C.ice, margin: 0, isTextBox: true });
   s.addText('Deep Learning-Based Prediction of Disease Severity Using Medical Imaging', {
-    x: 0.9, y: 1.55, w: 11.5, h: 1.6, fontFace: HF, fontSize: 34, bold: true, color: C.white, align: 'center', valign: 'middle', margin: 0, isTextBox: true });
-  s.addText('An Application to Diabetology', { x: 0.9, y: 3.3, w: 11.5, h: 0.6, fontFace: HF, fontSize: 24, italic: true,
-    color: C.ice, align: 'center', margin: 0, isTextBox: true });
-  const dots = [['R', C.R], ['S', C.S], ['O', C.O]];
-  dots.forEach((d, i) => {
-    s.addShape(pres.shapes.OVAL, { x: 5.62 + i * 0.75, y: 4.2, w: 0.55, h: 0.55, fill: { color: d[1] }, line: { color: C.white, width: 1.5 } });
-    s.addText(d[0], { x: 5.62 + i * 0.75, y: 4.2, w: 0.55, h: 0.55, fontFace: HF, fontSize: 16, bold: true, color: C.white, align: 'center', valign: 'middle', margin: 0, isTextBox: true });
-  });
-  s.addText('Nader BELHADJ', { x: 0.9, y: 5.0, w: 11.5, h: 0.5, fontFace: HF, fontSize: 24, bold: true, color: C.white, align: 'center', margin: 0, isTextBox: true });
-  s.addText('Doctoral thesis in Computer Science (Artificial Intelligence)\nSupervisor: Prof. Lassaad Latrach  |  Co-supervisor: Prof. Ridha Ghayoula (Laval University)  |  Co-advisor: Mohamed Amine Mezghich', {
-    x: 0.9, y: 5.55, w: 11.5, h: 0.9, fontFace: BF, fontSize: 14, color: C.ice, align: 'center', margin: 0, isTextBox: true });
+    x: 0.7, y: 2.2, w: 6.4, h: 1.9, fontFace: HF, fontSize: 32, bold: true, color: C.white, valign: 'top', margin: 0, isTextBox: true });
+  s.addText('An Application to Diabetology', { x: 0.7, y: 4.1, w: 6.4, h: 0.5, fontFace: HF, fontSize: 22, italic: true, color: 'F2C14E', margin: 0, isTextBox: true });
+  s.addText('Nader BELHADJ', { x: 0.7, y: 5.0, w: 6.4, h: 0.5, fontFace: HF, fontSize: 24, bold: true, color: C.white, margin: 0, isTextBox: true });
+  s.addText('Doctoral thesis in Computer Science (Artificial Intelligence)\nSupervisor: Prof. Lassaad Latrach\nCo-supervisor: Prof. Ridha Ghayoula (Laval University)\nCo-advisor: Mohamed Amine Mezghich', {
+    x: 0.7, y: 5.5, w: 6.4, h: 1.4, fontFace: BF, fontSize: 13, color: C.ice, valign: 'top', margin: 0, isTextBox: true });
   addN(s);
 }
 
@@ -164,8 +167,7 @@ n++;
 }
 
 // ================================================================= PART 1
-section('1', 'Context and Problem', 'Why grading diabetic retinopathy is a safety problem, not only an accuracy problem', C.navy,
-  "[1:15] Première partie : le contexte. Je vais l'expliquer simplement, sans prérequis médical.");
+section('1', 'Context and Problem', 'Why grading diabetic retinopathy is a safety problem, not only an accuracy problem', C.navy, '3d_closing_right.jpg');
 
 // 4 numbers
 {
@@ -242,8 +244,7 @@ section('1', 'Context and Problem', 'Why grading diabetic retinopathy is a safet
 }
 
 // ================================================================= PART 2
-section('2', 'Hypotheses and Methodology', 'One objective, three hypotheses, three dedicated systems', C.navy,
-  "[7:30] Deuxième partie : ce que la thèse cherche à tester, et comment.");
+section('2', 'Hypotheses and Methodology', 'One objective, three hypotheses, three dedicated systems', C.navy, '3d_evidence_right.jpg');
 
 {
   const s = content('Objective and research hypotheses', 'H', C.navy,
@@ -289,15 +290,14 @@ section('2', 'Hypotheses and Methodology', 'One objective, three hypotheses, thr
 }
 
 // ================================================================= PART 3
-section('3', 'Tools and First Evidence', 'Graph neural networks, persistent homology, ordinal regression (Chapters 2-3)', C.gray,
-  "[11:30] Troisième partie : les trois outils, puis les premiers résultats qui ont motivé TOPORET.");
+section('3', 'Tools and First Evidence', 'Graph neural networks, persistent homology, ordinal regression (Chapters 2-3)', C.gray, '3d_topology_right.jpg');
 
 {
   const s = content('Three tools, explained simply', 'T', C.gray,
     "[11:45 – 13:45] Trois outils, expliqués simplement. (1) Graphe de population et GraphSAGE : chaque image est un nœud ; on relie les images qui se ressemblent ; le réseau agrège l'information des voisins – l'idée est qu'un cas ressemble à ses voisins. (2) Homologie persistante : on regarde le squelette des vaisseaux comme un nuage de points et on fait grossir des boules autour de chaque point ; on compte les composantes (H0) et les boucles (H1) qui apparaissent et disparaissent. Les boucles qui persistent longtemps sont les vraies structures, les autres sont du bruit. (3) CORAL : au lieu de prédire 5 classes sans ordre, on répond à 4 questions binaires emboîtées « le grade est-il ≥ 1 ? ≥ 2 ? ≥ 3 ? ≥ 4 ? », ce qui respecte l'ordre des grades.");
-  const cols = [['Population graph + GraphSAGE', 'fig_messagepassing.png', 'Each image is a node; similar images are linked; each node aggregates its neighbours.', C.R],
-    ['Persistent homology', 'fig_filtration.png', 'Grow balls around skeleton points; count components (H0) and loops (H1) that persist across scales.', C.S],
-    ['CORAL ordinal regression', 'fig_coral.png', 'Four nested binary questions: is the grade ≥ 1, ≥ 2, ≥ 3, ≥ 4? The order of grades is built in.', C.O]];
+  const cols = [['Population graph + GraphSAGE', '3d_graph.jpg', 'Each image is a node; similar images are linked; each node aggregates its neighbours.', C.R],
+    ['Persistent homology', '3d_topology.jpg', 'Grow balls around skeleton points; count components (H0) and loops (H1) that persist across scales.', C.S],
+    ['CORAL ordinal regression', '3d_ordinal.jpg', 'Four nested binary questions: is the grade ≥ 1, ≥ 2, ≥ 3, ≥ 4? The order of grades is built in.', C.O]];
   cols.forEach((c, i) => {
     const x = 0.8 + i * 3.97;
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 1.45, w: 3.75, h: 5.2, rectRadius: 0.08, fill: { color: C.light }, line: { color: C.light } });
@@ -327,8 +327,7 @@ section('3', 'Tools and First Evidence', 'Graph neural networks, persistent homo
 }
 
 // ================================================================= PART 4 TOPORET
-section('4', 'TOPORET', 'A dual-similarity population graph: relations + vessel topology (Chapter 4)', C.R,
-  "[15:30] Quatrième partie : TOPORET, le cœur des hypothèses H1 et H2.");
+section('4', 'TOPORET', 'A dual-similarity population graph: relations + vessel topology (Chapter 4)', C.R, '3d_graph_right.jpg');
 
 {
   const s = content('TOPORET: a dual-similarity population graph', 'R', C.R,
@@ -423,8 +422,7 @@ section('4', 'TOPORET', 'A dual-similarity population graph: relations + vessel 
 }
 
 // ================================================================= PART 5 DGTS & DOTS
-section('5', 'DGTS and DOTS', 'Inductive graph learning and ordinal, safety-oriented grading (Chapter 5)', C.O,
-  "[25:00] Cinquième partie : les deux systèmes entraînés sur un corpus multi-source, et le test de H3.");
+section('5', 'DGTS and DOTS', 'Inductive graph learning and ordinal, safety-oriented grading (Chapter 5)', C.O, '3d_ordinal_right.jpg');
 
 {
   const s = content('Two systems on one multi-source corpus', 'D', C.O,
@@ -515,8 +513,7 @@ section('5', 'DGTS and DOTS', 'Inductive graph learning and ordinal, safety-orie
 }
 
 // ================================================================= PART 6
-section('6', 'Engineering', 'Six-stage architecture and regulatory-oriented design (Chapter 6)', C.orange,
-  "[34:45] Sixième partie, brièvement : l'ingénierie logicielle.");
+section('6', 'Engineering', 'Six-stage architecture and regulatory-oriented design (Chapter 6)', C.orange, '3d_pipeline_right.jpg');
 
 {
   const s = content('Designed with regulatory considerations in mind', 'E', C.orange,
@@ -535,8 +532,7 @@ section('6', 'Engineering', 'Six-stage architecture and regulatory-oriented desi
 }
 
 // ================================================================= PART 7
-section('7', 'Synthesis', 'What is shown, what is supported, what remains to be done', C.navy,
-  "[36:15] Dernière partie : la synthèse.");
+section('7', 'Synthesis', 'What is shown, what is supported, what remains to be done', C.navy, '3d_hero.jpg');
 
 {
   const s = content('Evidence architecture of the thesis', 'Σ', C.navy,
@@ -611,6 +607,18 @@ n++;
     x: 0.9, y: 5.7, w: 11.5, h: 0.8, fontFace: HF, fontSize: 18, italic: true, color: C.white, margin: 0, isTextBox: true });
   s.addText('Thank you for your attention', { x: 0.9, y: 6.55, w: 11.5, h: 0.5, fontFace: HF, fontSize: 18, bold: true, color: C.ice, margin: 0, isTextBox: true });
   addN(s);
+}
+
+n++;
+{
+  const s = pres.addSlide();
+  s.background = { color: '0B1A2E' };
+  s.addImage({ path: path.join(FIG, '3d_closing.jpg'), x: 0, y: 0, w: W, h: H });
+  s.addText('Thank you', { x: 0.9, y: 0.9, w: 11.5, h: 1.0, fontFace: HF, fontSize: 44, bold: true, color: C.white, align: 'center', margin: 0, isTextBox: true });
+  s.addText('Questions and discussion', { x: 0.9, y: 1.9, w: 11.5, h: 0.6, fontFace: HF, fontSize: 22, italic: true, color: 'F2C14E', align: 'center', margin: 0, isTextBox: true });
+  s.addText('The five ICDR grades, from No DR to proliferative DR (real fundus images)', { x: 0.9, y: 6.0, w: 11.5, h: 0.4, fontFace: BF, fontSize: 13, color: C.ice, align: 'center', margin: 0, isTextBox: true });
+  footer(s, true);
+  s.addNotes("[Questions] Je reste sur cette diapositive pendant les questions du jury. Les réponses préparées se trouvent dans la partie B du document de préparation (40 questions).");
 }
 
 pres.writeFile({ fileName: OUT }).then(() => console.log('wrote', OUT, 'slides', n));
